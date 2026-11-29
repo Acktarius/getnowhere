@@ -1,6 +1,6 @@
 ---
 description: Minimize Cursor token spending by routing search, drafting, coding, and review work to the cheapest effective tool first.
-alwaysApply: true
+alwaysApply: false
 ---
 # Dispatch policy
 
