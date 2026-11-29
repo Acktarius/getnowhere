@@ -225,9 +225,10 @@ keeps its own on-wire protection (L1 session seal over L2 vs Conceal MESSAGE).
 ### Post-connect verification (required)
 
 After transport peer presence (`peers.count >= 1`), the connecting side sends a
-sealed `kind: "proof"` frame (`text: proof:v1:<sessionId>`). A peer that is not
-itself mid-handshake answers with `proof-ack:v1:<sessionId>` (acks never re-ack,
-so no ping-pong). AEAD open success on either proof or ack proves L1 session
+sealed `kind: "proof"` frame (`text: proof:v1:<sessionId>`). The peer that opens
+that request answers with `proof-ack:v1:<sessionId>`, including when it is
+mid-handshake itself. Acks never re-ack, so two reconnecting peers each send
+one ack and stop. AEAD open success on either proof or ack proves L1 session
 keys. Outcomes (session row kept either way, counters do not rewind):
 
 - Valid proof or ack within the window → `connected`, even if bad frames arrived first.
@@ -448,7 +449,8 @@ Rules:
   plaintext `privateKeyHex` to `gnh.pendingInitiatorKeys` (legacy KV is
   migrated once then deleted). Wipe on successful handoff, decline/abandon,
   invite-expiry retirement, leave room / L1 revoke / local destroy, and wallet
-  wipe. In-memory map may hold refs while unlocked.
+  wipe. In-memory map may hold refs while unlocked. Bob's responder stash must be durable
+  before his register is broadcast; a retry reuses it (`p2pchatprotocol.md` §6).
 - **Room transcripts:** L2 is sealed frames, not a shared Hypercore log. Persist
   what this device already saw in the encrypted wallet blob (`chatRooms`) when
   Settings **P2P message retention** is on: background write ~1s after live

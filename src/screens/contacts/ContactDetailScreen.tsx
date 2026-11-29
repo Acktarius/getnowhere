@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { ContactCategoryTagCard } from "@/components/ContactCategoryTagCard";
+import { ContactSyncChip } from "@/components/ContactSyncChip";
 import { CopyButton } from "@/components/CopyButton";
 import { EmptyState } from "@/components/EmptyState";
 import { NonSelectableText } from "@/components/NonSelectableText";
@@ -40,6 +41,8 @@ import {
   INVITE_EXPIRY_PRESETS,
   ROOM_TTL_PRESETS,
 } from "@/lib/roomTtlPresets";
+import { roomCreationGate } from "@/lib/wallet/relationship-fuel";
+import { InviteLinkContactNote } from "@/screens/contacts/InviteLinkSheets";
 import {
   getContactInviteActionCount,
   getInviteQueue,
@@ -69,6 +72,10 @@ export function ContactDetailScreen() {
   const navigate = useNavigate();
   const contact = useContactsStore((s) => s.getById(id));
   const myAddress = useWalletStore((s) => s.address);
+  const syncStatus = useWalletStore((s) => s.syncStatus);
+  const balanceAvailable = useWalletStore((s) => s.balanceAvailable);
+  const walletSynced = syncStatus === "synced";
+  const roomGate = roomCreationGate({ syncStatus, balanceAvailable });
   const getById = useContactsStore((s) => s.getById);
   const savePaymentIdTo = useContactsStore((s) => s.savePaymentIdTo);
   const updateContact = useContactsStore((s) => s.updateContact);
@@ -80,6 +87,7 @@ export function ContactDetailScreen() {
   const declineInvite = useContactsStore((s) => s.declineInvite);
   const refreshInvites = useContactsStore((s) => s.refreshInvites);
   const invites = useContactsStore((s) => s.invites);
+  const acceptingInviteIds = useContactsStore((s) => s.acceptingInviteIds);
   const contactRoomId = useContactsStore((s) => s.getById(id)?.roomId);
   const rooms = useChatStore((s) => s.rooms);
   const roomRelayBadge = useNotificationStore((s) => s.roomRelayBadge);
@@ -210,6 +218,11 @@ export function ContactDetailScreen() {
       (contact.inviteStatus === "received" ||
         contact.roomId !== incomingInvite.roomId),
   );
+  const accepting =
+    inviteAction === "accept" ||
+    Boolean(
+      incomingInvite && acceptingInviteIds.includes(incomingInvite.inviteId),
+    );
 
   useEffect(() => {
     if (!contact) {
@@ -285,7 +298,7 @@ export function ContactDetailScreen() {
   }
 
   async function handleInvite() {
-    if (!contact) return;
+    if (!contact || !roomGate.ok) return;
     if (hasOpenRoomForTopic(listCatalogRooms(), contact.id, roomTopic)) {
       setConfirmSameTopic(true);
       return;
@@ -392,6 +405,11 @@ export function ContactDetailScreen() {
       <TopBar
         title={contact.alias}
         leading={<BackLink to="/contacts" />}
+        center={
+          eligible || !walletSynced ? (
+            <ContactSyncChip gate={roomGate} />
+          ) : undefined
+        }
         trailing={
           <button
             className="topbar__icon-btn"
@@ -421,6 +439,11 @@ export function ContactDetailScreen() {
           </div>
           <div className="stack stack--gap-1">
             <h2 style={{ fontSize: 20 }}>{contact.alias}</h2>
+            {contact.alsoKnownAs ? (
+              <div className="muted" style={{ fontSize: 13 }}>
+                Also known as {contact.alsoKnownAs}
+              </div>
+            ) : null}
             <div className="mono faint" style={{ fontSize: 12 }}>
               <NonSelectableText>
                 {shortAddress(contact.ccxAddress, 14, 14)}
@@ -463,6 +486,8 @@ export function ContactDetailScreen() {
           )}
         </div>
 
+        <InviteLinkContactNote contact={contact} myAddress={myAddress} />
+
         <ContactCategoryTagCard contact={contact} />
 
         <div className="stack stack--gap-2 fade-in-up">
@@ -471,8 +496,8 @@ export function ContactDetailScreen() {
               {showAccept && incomingInvite ? (
                 <div className="card card--pad-md stack stack--gap-2">
                   <div className="muted" style={{ fontSize: 13.5 }}>
-                    {inviteAction === "accept"
-                      ? "Sending accept on-chain, then opening the room. Holepunch connect continues in the room."
+                    {accepting
+                      ? "Sending accept on-chain. The room is open; live chat starts once the accept lands and peers connect."
                       : inviteAction === "decline"
                         ? "Sending decline on-chain and revoking the pending room."
                         : acceptAwaitingSync
@@ -501,10 +526,12 @@ export function ContactDetailScreen() {
                   <div className="row-flex" style={{ gap: 8 }}>
                     <button
                       className="btn btn--primary grow"
-                      disabled={inviteAction !== null || acceptAwaitingSync}
+                      disabled={
+                        inviteAction !== null || accepting || acceptAwaitingSync
+                      }
                       onClick={handleAccept}
                     >
-                      {inviteAction === "accept" ? (
+                      {accepting ? (
                         <>
                           <Loader2 size={16} className="spin" /> Accepting…
                         </>
@@ -514,7 +541,7 @@ export function ContactDetailScreen() {
                     </button>
                     <button
                       className="btn btn--secondary grow"
-                      disabled={inviteAction !== null}
+                      disabled={inviteAction !== null || accepting}
                       onClick={handleDecline}
                     >
                       {inviteAction === "decline" ? (
@@ -537,6 +564,7 @@ export function ContactDetailScreen() {
               ) : canInvite || canNewTopicRoom ? (
                 <button
                   className="btn btn--block btn--primary"
+                  disabled={!roomGate.ok}
                   onClick={() => setCreateSheet(true)}
                 >
                   <MessageSquarePlus size={16} /> Create room
@@ -566,7 +594,7 @@ export function ContactDetailScreen() {
                   {canResend && (
                     <button
                       className="btn btn--sm btn--primary"
-                      disabled={sendingInvite}
+                      disabled={sendingInvite || !roomGate.ok}
                       onClick={handleResendInvite}
                     >
                       <MessageSquarePlus size={14} /> Resend invite
@@ -773,7 +801,7 @@ export function ContactDetailScreen() {
           {error && <div className="field__error">{error}</div>}
           <button
             className="btn btn--block btn--primary"
-            disabled={sendingInvite}
+            disabled={sendingInvite || !roomGate.ok}
             onClick={handleInvite}
           >
             {sendingInvite ? (

@@ -1,4 +1,4 @@
-import { ChevronLeft, MoreHorizontal } from "lucide-react";
+import { ChevronLeft, MoreHorizontal, RefreshCw, Wallet } from "lucide-react";
 import { MobileInstantLink } from "@/components/MobileInstantLink";
 import { RoomTopicIcon, roomTopicLabel } from "@/components/RoomTopicIcon";
 import type { RoomTopicId } from "@/services/protocol/roomTopics";
@@ -11,9 +11,7 @@ type Props = {
   peerStatus: "offline" | "connecting" | "online";
   roomTopic?: RoomTopicId;
   onShowDiagnostics?: () => void;
-  /** Opens leave confirmation — L1 revoke + destroy room. */
-  onLeaveRoom?: () => void;
-  leaving?: boolean;
+  walletSyncing?: boolean;
 };
 
 export function ChatRoomHeader({
@@ -21,8 +19,7 @@ export function ChatRoomHeader({
   peerStatus,
   roomTopic,
   onShowDiagnostics,
-  onLeaveRoom,
-  leaving,
+  walletSyncing,
 }: Props) {
   return (
     <header className="topbar topbar--bordered">
@@ -51,15 +48,17 @@ export function ChatRoomHeader({
           <PeerStatusIndicator status={peerStatus} />
         </div>
       </div>
-      {onLeaveRoom && (
-        <button
-          type="button"
-          className="btn btn--sm btn--ghost topbar__leave-btn"
-          onClick={onLeaveRoom}
-          disabled={leaving}
+      {walletSyncing && (
+        <span
+          className="topbar__icon-btn"
+          role="status"
+          aria-label="Wallet syncing"
+          title="Wallet syncing — new messages will appear shortly"
+          style={{ display: "inline-flex", alignItems: "center", gap: 2 }}
         >
-          {leaving ? "Leaving…" : "LEAVE ROOM"}
-        </button>
+          <Wallet size={16} />
+          <RefreshCw size={11} className="spin" />
+        </span>
       )}
       {onShowDiagnostics && (
         <button

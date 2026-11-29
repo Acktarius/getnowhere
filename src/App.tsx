@@ -13,6 +13,7 @@ import { ToastHost } from "@/components/ToastHost";
 import { useAppAccessLocked } from "@/hooks/useAppAccessLocked";
 import { useApplyTheme } from "@/hooks/useApplyTheme";
 import { useMobileAppAccess } from "@/hooks/useMobileAppAccess";
+import { usePushTokenBridge } from "@/hooks/usePushTokenBridge";
 import { useSeedDemoContacts } from "@/hooks/useSeedDemoContacts";
 import { useWalletLiveSync } from "@/hooks/useWalletLiveSync";
 import { MainTabShell } from "@/layouts/MainTabShell";
@@ -31,6 +32,7 @@ import { AboutScreen } from "@/screens/settings/AboutScreen";
 import { BackupSettingsScreen } from "@/screens/settings/BackupSettingsScreen";
 import { SecuritySettingsScreen } from "@/screens/settings/SecuritySettingsScreen";
 import { WalletPasswordScreen } from "@/screens/settings/WalletPasswordScreen";
+import { installForegroundRoomRejoin } from "@/services/p2p/foregroundRoomRejoin";
 import { isOnboarded, useAuthStore } from "@/state/authStore";
 import { useContactsStore } from "@/state/contactsStore";
 import { useSettingsStore } from "@/state/settingsStore";
@@ -39,6 +41,7 @@ import { useWalletStore } from "@/state/walletStore";
 function AppInner() {
   useApplyTheme();
   useMobileAppAccess();
+  usePushTokenBridge();
   const location = useLocation();
   const init = useAuthStore((s) => s.init);
   const appAccessLocked = useAppAccessLocked();
@@ -53,6 +56,7 @@ function AppInner() {
     scrubLeftoverDaemonCaches();
     if (isMobileHost()) installBackgroundRemoteSyncHook();
     const unsubCheckpoint = installSyncLifecycleCheckpoint();
+    const unsubRejoin = installForegroundRoomRejoin();
     init().then(async () => {
       await hydrateContacts();
       if (isMobileHost()) {
@@ -72,7 +76,10 @@ function AppInner() {
       }
       setReady(true);
     });
-    return unsubCheckpoint;
+    return () => {
+      unsubCheckpoint();
+      unsubRejoin();
+    };
   }, [init, hydrateContacts]);
 
   const onboarded = isOnboarded();

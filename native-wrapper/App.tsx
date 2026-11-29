@@ -53,8 +53,10 @@ import {
 import {
   buildBridgeEventDispatchScript,
   buildMobileBridgeInjection,
+  buildNotificationsResolveScript,
   buildPokeTokenDispatchScript,
 } from "./src/injectMobileBridge";
+import { installNotificationTapListener } from "./src/installNotificationTapListener";
 import {
   iosKeyboardInsetScript,
   iosKeyboardOverlapPx,
@@ -66,11 +68,13 @@ import {
   normalizeAutoLockTimeoutSec,
   shouldStayLockedOnForeground,
 } from "./src/nativeLockGate";
+import { parseRecoverWorkletCommand } from "./src/recoverWorkletMessage";
 import {
   buildSaveTextFileResolveScript,
   handleSaveTextFileWebViewMessage,
 } from "./src/saveTextFileFromWebView";
 import { buildLifecycleDispatchScript } from "./src/securityBridgeInjection";
+import { tokensEqual } from "./src/tokensEqual";
 import {
   applyWalletSessionMessage,
   buildWalletSessionRestoreScript,
@@ -392,6 +396,8 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => installNotificationTapListener(), []);
+
   useEffect(() => {
     if (!isGnhBackgroundSyncNativeAvailable()) return;
     return registerBackgroundSyncWebViewInjector((script) => {
@@ -487,7 +493,13 @@ export default function App() {
       if (handleNtfyWakeWebViewMessage(raw)) {
         return;
       }
-      if (handleNotificationsWebViewMessage(raw)) {
+      if (
+        handleNotificationsWebViewMessage(raw, (reply) => {
+          webViewRef.current?.injectJavaScript(
+            buildNotificationsResolveScript(reply),
+          );
+        })
+      ) {
         return;
       }
       if (
@@ -497,6 +509,21 @@ export default function App() {
           });
         })
       ) {
+        return;
+      }
+      const recoverWorklet = parseRecoverWorkletCommand(raw);
+      if (recoverWorklet) {
+        if (
+          !nativeLockRef.current.locked &&
+          bridgeToken != null &&
+          tokensEqual(recoverWorklet.token, bridgeToken)
+        ) {
+          void bridgeRef.current?.recover().then(() => {
+            webViewRef.current?.injectJavaScript(
+              buildBridgeEventDispatchScript({ type: "pong" }),
+            );
+          });
+        }
         return;
       }
       const lifecycleMsg = parseLifecycleHostMessage(raw);
@@ -526,6 +553,12 @@ export default function App() {
           (response) => {
             const currentGeneration = nativeLockRef.current.generation;
             if (!shouldInjectSecurityResponse(response, currentGeneration)) {
+              console.warn("[gnh-security] dropped stale response", {
+                channel: response.channel,
+                action: response.action,
+                responseGeneration: response.lockGeneration,
+                currentGeneration,
+              });
               return;
             }
             webViewRef.current?.injectJavaScript(
@@ -565,6 +598,7 @@ export default function App() {
       flushPendingForeground,
       injectPokeToken,
       unlockNativeSecurityGate,
+      bridgeToken,
     ],
   );
 

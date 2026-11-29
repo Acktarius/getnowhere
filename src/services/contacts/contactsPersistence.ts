@@ -47,6 +47,11 @@ export type StoredAddressEntry = RawAddressEntry & {
   chatStatus?: Contact["chatStatus"];
   roomId?: string;
   topicEpoch?: number;
+  linkToken?: string;
+  linkRole?: Contact["linkRole"];
+  linkState?: Contact["linkState"];
+  linkHandle?: string;
+  alsoKnownAs?: string;
   createdAt?: string;
   updatedAt?: string;
   lastInteractionAt?: string;
@@ -88,6 +93,11 @@ export function contactToAddressEntry(contact: Contact): StoredAddressEntry {
     chatStatus: contact.chatStatus,
     roomId: contact.roomId,
     topicEpoch: contact.topicEpoch,
+    linkToken: contact.linkToken,
+    linkRole: contact.linkRole,
+    linkState: contact.linkState,
+    linkHandle: contact.linkHandle,
+    alsoKnownAs: contact.alsoKnownAs?.trim() || undefined,
     createdAt: contact.createdAt,
     updatedAt: contact.updatedAt,
     lastInteractionAt: contact.lastInteractionAt,
@@ -139,6 +149,25 @@ export function addressEntryToContact(entry: StoredAddressEntry): Contact {
     topicEpoch:
       typeof entry.topicEpoch === "number" && entry.topicEpoch >= 0
         ? entry.topicEpoch
+        : undefined,
+    linkToken:
+      typeof entry.linkToken === "string" ? entry.linkToken : undefined,
+    linkRole:
+      entry.linkRole === "issuer" || entry.linkRole === "redeemer"
+        ? entry.linkRole
+        : undefined,
+    linkState:
+      entry.linkState === "unused" ||
+      entry.linkState === "awaiting" ||
+      entry.linkState === "used" ||
+      entry.linkState === "cancelled"
+        ? entry.linkState
+        : undefined,
+    linkHandle:
+      typeof entry.linkHandle === "string" ? entry.linkHandle : undefined,
+    alsoKnownAs:
+      typeof entry.alsoKnownAs === "string" && entry.alsoKnownAs.trim()
+        ? entry.alsoKnownAs.trim()
         : undefined,
     createdAt: entry.createdAt ?? now,
     updatedAt: entry.updatedAt ?? now,
@@ -321,9 +350,13 @@ export async function upsertPendingInitiatorKey(
   await persistRuntime(rt);
 }
 
+/** `persistWallet: false` updates `rt.raw` but skips the wallet save; the caller saves once. */
+export type WalletWriteOptions = { persistWallet?: boolean };
+
 /** Remove one pending ephemeral from the encrypted wallet blob. */
 export async function removePendingInitiatorKey(
   inviteId: string,
+  options?: WalletWriteOptions,
 ): Promise<void> {
   const rt = getRuntime();
   if (!rt) return;
@@ -331,6 +364,7 @@ export async function removePendingInitiatorKey(
     (r) => r.inviteId !== inviteId,
   );
   rt.raw = withPendingInviteEphemerals(rt.raw, next);
+  if (options?.persistWallet === false) return;
   await persistRuntime(rt);
 }
 
@@ -372,23 +406,29 @@ export async function migrateLegacyPendingInitiatorKeys(): Promise<void> {
   storage.removeItem(PENDING_INITIATOR_KEYS_KEY);
 }
 
-/** Write contacts into the open wallet blob and persist encrypted storage. */
+/** Write contacts into the open wallet blob and persist it unless `persistWallet: false`. */
 export async function saveContactsToWalletBlob(
   contacts: Contact[],
+  options?: WalletWriteOptions,
 ): Promise<void> {
   const rt = getRuntime();
   if (!rt) return;
   rt.raw = withAddressBook(rt.raw, contacts.map(contactToAddressEntry));
+  if (options?.persistWallet === false) return;
   await persistRuntime(rt);
 }
 
 /**
  * Persist contacts to local storage and (when unlocked) the wallet addressBook.
+ * `persistWallet: false` stages the address book in `rt.raw` without saving.
  */
-export async function persistContacts(contacts: Contact[]): Promise<void> {
+export async function persistContacts(
+  contacts: Contact[],
+  options?: WalletWriteOptions,
+): Promise<void> {
   saveContactsToLocal(contacts);
   try {
-    await saveContactsToWalletBlob(contacts);
+    await saveContactsToWalletBlob(contacts, options);
   } catch {
     // Local copy is enough until the next successful wallet persist.
   }
@@ -449,6 +489,11 @@ export function contactsExportPayload(contacts: Contact[]): unknown[] {
     chatStatus: c.chatStatus,
     roomId: c.roomId ?? null,
     topicEpoch: c.topicEpoch ?? 0,
+    linkToken: c.linkToken ?? null,
+    linkRole: c.linkRole ?? null,
+    linkState: c.linkState ?? null,
+    linkHandle: c.linkHandle ?? null,
+    alsoKnownAs: c.alsoKnownAs ?? null,
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
   }));

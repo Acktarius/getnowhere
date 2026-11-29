@@ -242,7 +242,8 @@ button {
 .screen-scroll {
   flex: 1;
   overflow-y: auto;
-  padding: env(safe-area-inset-top) 0 0;
+  /* TopBar already pads for the status-bar inset. A second inset was a blank band. */
+  padding: 0;
 }
 
 @media (min-width: 768px) {
@@ -325,7 +326,7 @@ button {
   background: var(--bg-press);
   transform: scale(0.96);
 }
-.topbar__leave-btn {
+.leave-room-btn {
   flex-shrink: 0;
   letter-spacing: 0.04em;
   font-size: 11px;
@@ -334,12 +335,12 @@ button {
   padding-inline: 10px;
 }
 @media (hover: hover) and (pointer: fine) {
-  .topbar__leave-btn:hover:not(:disabled) {
+  .leave-room-btn:hover:not(:disabled) {
     color: var(--danger);
     background: var(--danger-soft);
   }
 }
-.topbar__leave-btn:disabled {
+.leave-room-btn:disabled {
   opacity: 0.55;
 }
 
@@ -356,11 +357,13 @@ button {
 .wallet-qr--wide {
   display: flex;
   width: 85cqi;
+  max-width: 100%;
   margin-inline: auto;
 }
 @supports not (width: 1cqi) {
   .wallet-qr--wide {
     width: 85vw;
+    max-width: 100%;
   }
 }
 
@@ -1126,12 +1129,23 @@ button {
     max-width: 760px;
   }
 }
+.sheet--anchored {
+  top: var(--sheet-top);
+  bottom: auto;
+  max-height: calc(100dvh - var(--sheet-top) - var(--space-3));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  animation: scale-in var(--dur) var(--ease);
+}
 .sheet__grip {
   width: 36px;
   height: 4px;
   border-radius: 2px;
   background: var(--border-strong);
   margin: 0 auto var(--space-3);
+}
+.sheet--anchored .sheet__grip {
+  display: none;
 }
 .sheet__title {
   font-size: 18px;

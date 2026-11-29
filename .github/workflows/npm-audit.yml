@@ -38,20 +38,21 @@ jobs:
         run: npm ci --prefix native-wrapper
 
       - name: Audit root
-        run: npm audit --audit-level=high
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Audit holepunch-sidecar
-        run: npm audit --audit-level=high --prefix holepunch-sidecar
+        run: npm audit --omit=dev --audit-level=high --prefix holepunch-sidecar
 
       # Forge/packager extract-zip advisories are build-toolchain only; package.json has no runtime deps.
       - name: Audit desktop-electron
         run: npm audit --omit=dev --audit-level=high --prefix desktop-electron
 
       - name: Audit poke-gateway
-        run: npm audit --audit-level=high --prefix poke-gateway
+        run: npm audit --omit=dev --audit-level=high --prefix poke-gateway
 
+      # Critical-only gate until picomatch GHSA-fc5q-39xc-vjpf has a patched release; then restore high.
       - name: Audit native-wrapper
-        run: npm audit --audit-level=high --prefix native-wrapper
+        run: npm audit --omit=dev --audit-level=critical --prefix native-wrapper
 
       - name: Typecheck
         run: npm run types

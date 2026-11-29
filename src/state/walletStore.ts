@@ -3,11 +3,17 @@ import { walletService } from "@/services";
 import {
   clearSeedPhraseMemory,
   getInternalWalletNodeUrl,
+  restartScanFromCreationHeight as restartScanFromHeight,
   setInternalWalletNetwork,
   setInternalWalletNodeUrl,
 } from "@/services/conceal/ConcealWalletService";
 import { wipeWalletScopedLocalData } from "@/services/contacts/contactsPersistence";
-import { clearRecentLiveSends } from "@/services/p2p/HolepunchChatTransport";
+import {
+  clearRecentLiveSends,
+  holdChatRoomFlush,
+  hydrateChatRoomsFromWallet,
+  releaseChatRoomFlush,
+} from "@/services/p2p/HolepunchChatTransport";
 import {
   hydrateRoomSessions,
   lockRoomSessionMemory,
@@ -58,6 +64,8 @@ type WalletStore = WalletState & {
   resync: () => Promise<void>;
   resyncFromCreationHeight: () => Promise<void>;
   resetAndRescanFromCreationHeight: () => Promise<void>;
+  /** Wipe the in-flight scan and start again from `height`. Returns the clamped height. */
+  restartScanFromCreationHeight: (height: number) => Promise<number>;
   setNetwork: (n: WalletState["network"]) => void;
   setNode: (url: string) => void;
   getNode: () => string;
@@ -114,6 +122,7 @@ export const useWalletStore = create<WalletStore>((set, get) => ({
       resetContactsAndChatRam();
       await useContactsStore.getState().hydrate();
       await hydrateRoomSessions();
+      hydrateChatRoomsFromWallet();
       return { seedPhrase: res.seedPhrase };
     } catch (e) {
       set({ initializing: false, error: (e as Error).message });
@@ -145,6 +154,7 @@ export const useWalletStore = create<WalletStore>((set, get) => ({
       resetContactsAndChatRam();
       await useContactsStore.getState().hydrate();
       await hydrateRoomSessions();
+      hydrateChatRoomsFromWallet();
       void get().resync();
       if (input.method === "file") {
         void useContactsStore.getState().refreshInvites();
@@ -161,9 +171,14 @@ export const useWalletStore = create<WalletStore>((set, get) => ({
 
   async openStoredWallet(password) {
     set({ initializing: true, error: null });
+    holdChatRoomFlush();
     try {
       await walletService.unlockWallet(password);
       const addr = await walletService.getAddress();
+      // Hydrate before `initialized` so the room route never mounts on an empty transcript.
+      await useContactsStore.getState().hydrate();
+      await hydrateRoomSessions();
+      hydrateChatRoomsFromWallet();
       set({
         initialized: true,
         locked: false,
@@ -174,19 +189,14 @@ export const useWalletStore = create<WalletStore>((set, get) => ({
         syncProgress: 0.05,
         initializing: false,
       });
-      await useContactsStore.getState().hydrate();
-      await hydrateRoomSessions();
-      const { hydrateChatRoomsFromWallet } = await import(
-        "@/services/p2p/HolepunchChatTransport"
-      );
-      hydrateChatRoomsFromWallet();
-      // Enter app immediately; live sync + resync catch tip in background.
+      // Live sync + resync catch tip in the background.
       void get().resync();
       void useContactsStore.getState().refreshInvites();
       void import("@/lib/mobile/walletSessionBridge").then((m) => {
         m.keepNativeWalletSession(password);
       });
     } catch (e) {
+      releaseChatRoomFlush();
       set({ initializing: false, error: (e as Error).message });
       throw e;
     }
@@ -202,14 +212,17 @@ export const useWalletStore = create<WalletStore>((set, get) => ({
     });
   },
   async unlock() {
-    await walletService.unlockWallet("");
+    holdChatRoomFlush();
+    try {
+      await walletService.unlockWallet("");
+      await useContactsStore.getState().hydrate();
+      await hydrateRoomSessions();
+      hydrateChatRoomsFromWallet();
+    } catch (e) {
+      releaseChatRoomFlush();
+      throw e;
+    }
     set({ locked: false });
-    await useContactsStore.getState().hydrate();
-    await hydrateRoomSessions();
-    const { hydrateChatRoomsFromWallet } = await import(
-      "@/services/p2p/HolepunchChatTransport"
-    );
-    hydrateChatRoomsFromWallet();
     void useContactsStore.getState().refreshInvites();
   },
 
@@ -290,6 +303,33 @@ export const useWalletStore = create<WalletStore>((set, get) => ({
       await get().refreshBalance();
       await get().refreshTransactions();
       void useContactsStore.getState().refreshInvites();
+    } catch (error) {
+      set({
+        syncStatus: "error",
+        syncProgress: 0,
+        lastSyncError: (error as Error)?.message ?? String(error),
+      });
+      throw error;
+    }
+  },
+
+  async restartScanFromCreationHeight(height: number) {
+    set({
+      syncStatus: "syncing",
+      syncProgress: 0.05,
+      lastSyncError: undefined,
+    });
+    try {
+      const saved = await restartScanFromHeight(height);
+      set({
+        syncStatus: "synced",
+        syncProgress: 1,
+        lastSyncedAt: new Date().toISOString(),
+        lastSyncError: undefined,
+      });
+      await get().refreshBalance();
+      await get().refreshTransactions();
+      return saved;
     } catch (error) {
       set({
         syncStatus: "error",

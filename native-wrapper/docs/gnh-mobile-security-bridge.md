@@ -25,8 +25,11 @@ WebView loads bundled Vite UI; native Expo shell routes `postMessage` JSON.
   commands and biometric enroll except unlock/lifecycle/securePrefs reads needed
   for unlock.
 - **Native stale-response drop:** RN drops security responses whose
-  `lockGeneration` no longer matches the current native generation before
-  injecting `_resolveSecurity(...)` into WebView JS.
+`lockGeneration` no longer matches the current native generation before
+injecting `_resolveSecurity(...)` into WebView JS. A lock rejection
+(`error: "locked"` or `reason: "locked"`) is delivered even when stale: it
+carries no data, and dropping it leaves the WebView waiting out its request
+timeout, because the WebView only learns the new generation on foreground.
 
 ## Message envelope
 
@@ -163,6 +166,20 @@ Android writes `setPrimaryClip` + `EXTRA_IS_SENSITIVE` and clears with
 60s `expirationDate`, and clears by emptying the pasteboard.
 
 @see docs/security/clipboard.md
+
+## Request timeouts
+
+The injected `postSecurity` helper rejects when native never replies:
+
+| Calls | Timeout | Error |
+|-------|---------|-------|
+| `gnh-wallet-file` (all) | 15 s | `wallet-file-timeout` |
+| `securePrefs.*`, `biometric.isAvailable`, `biometric.removeCredential` | 10 s | `bridge-timeout` |
+| Interactive biometric prompts (`enroll*`, `unlock*`) | none | — |
+
+A native biometric handler that throws replies `{ error: "failed" }`. Responses
+dropped for a stale `lockGeneration` are logged as
+`[gnh-security] dropped stale response` (channel, action, both generations).
 
 ## JS types
 

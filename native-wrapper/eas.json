@@ -20,28 +20,30 @@
     },
     "preview-ios": {
       "distribution": "store",
+      "autoIncrement": true,
       "node": "22.14.0",
       "ios": {
-        "image": "sdk-55"
+        "image": "macos-tahoe-26.5-xcode-26.6"
       }
     },
     "adhoc-ios": {
       "distribution": "internal",
       "node": "22.14.0",
       "ios": {
-        "image": "sdk-55",
+        "image": "macos-tahoe-26.5-xcode-26.6",
         "simulator": false
       }
     },
 
     "production": {
+      "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
       },
       "node": "22.14.0",
       "ios": {
         "simulator": false,
-        "image": "sdk-55"
+        "image": "macos-tahoe-26.5-xcode-26.6"
       }
     }
   },

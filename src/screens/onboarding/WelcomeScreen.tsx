@@ -5,7 +5,7 @@ import {
   Radio,
   ShieldCheck,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { BrandMark, Wordmark } from "@/components/Brand";
 import { SecureInput } from "@/components/SecureInput";
@@ -14,6 +14,7 @@ import { initMobileBiometricStorage } from "@/lib/auth/biometric-storage";
 import { getBiometricEnrollment } from "@/lib/auth/biometric-store";
 import { PasskeyError, unlockWithBiometric } from "@/lib/auth/platform-unlock";
 import { isMobileHost } from "@/lib/mobile/gnhMobileBridgeTypes";
+import { postUnlockPath } from "@/lib/wallet/post-unlock-path";
 import { markOnboarded } from "@/state/authStore";
 import { useSettingsStore } from "@/state/settingsStore";
 import { useWalletStore } from "@/state/walletStore";
@@ -88,7 +89,7 @@ export function WelcomeScreen() {
       markOnboarded();
       setOpenSheet(false);
       setPassword("");
-      navigate("/chats");
+      navigate(postUnlockPath());
     } catch (e) {
       setError((e as Error).message);
     }
@@ -114,6 +115,45 @@ export function WelcomeScreen() {
 
   const showOpen = stored === true;
   const showWalletBioUnlock = isMobileHost() && dataUnlockBiometricEnabled;
+  /** Enter submits on desktop and `npm run dev`. Mobile stays click-only. */
+  const submitOnEnter = !isMobileHost();
+
+  function submitOpen(e: FormEvent) {
+    e.preventDefault();
+    if (initializing || password.length < 1) return;
+    void handleOpen();
+  }
+
+  const openFields = (
+    <>
+      <p className="muted" style={{ fontSize: 13.5 }}>
+        Enter the encryption password for the wallet stored on this device.
+      </p>
+      <SecureInput
+        label="Wallet password"
+        value={password}
+        onChange={setPassword}
+        placeholder="Password"
+        revealable
+        autoFocus={!showWalletBioUnlock}
+      />
+      {error && openSheet && <div className="field__error">{error}</div>}
+      <button
+        type={submitOnEnter ? "submit" : "button"}
+        className="btn btn--block btn--primary"
+        disabled={initializing || password.length < 1}
+        onClick={submitOnEnter ? undefined : () => void handleOpen()}
+      >
+        {initializing ? (
+          <>
+            <Loader2 size={16} className="spin" /> Opening…
+          </>
+        ) : (
+          "Open"
+        )}
+      </button>
+    </>
+  );
 
   return (
     <div className="screen" style={{ padding: 0 }}>
@@ -277,34 +317,13 @@ export function WelcomeScreen() {
           setError(null);
         }}
       >
-        <div className="stack stack--gap-3">
-          <p className="muted" style={{ fontSize: 13.5 }}>
-            Enter the encryption password for the wallet stored on this device.
-          </p>
-          <SecureInput
-            label="Wallet password"
-            value={password}
-            onChange={setPassword}
-            placeholder="Password"
-            revealable
-            autoFocus={!showWalletBioUnlock}
-          />
-          {error && openSheet && <div className="field__error">{error}</div>}
-          <button
-            type="button"
-            className="btn btn--block btn--primary"
-            disabled={initializing || password.length < 1}
-            onClick={() => void handleOpen()}
-          >
-            {initializing ? (
-              <>
-                <Loader2 size={16} className="spin" /> Opening…
-              </>
-            ) : (
-              "Open"
-            )}
-          </button>
-        </div>
+        {submitOnEnter ? (
+          <form className="stack stack--gap-3" onSubmit={submitOpen}>
+            {openFields}
+          </form>
+        ) : (
+          <div className="stack stack--gap-3">{openFields}</div>
+        )}
       </Sheet>
     </div>
   );

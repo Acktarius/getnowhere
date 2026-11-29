@@ -4,6 +4,7 @@ import {
   getBalance as sdkGetBalance,
   getTransactions as sdkGetTransactions,
 } from "conceal-wallet-sdk";
+import { heightAtVersion } from "@/lib/wallet/height-at-version";
 import {
   buildDaemon,
   DEFAULT_DAEMON_NODES,
@@ -24,7 +25,9 @@ import {
   lock as lockRuntime,
   nodeUrlFromRaw,
   persistRuntime,
+  clampWalletCreationHeight as runtimeClampWalletCreationHeight,
   resetAndRescanFromCreationHeight as runtimeResetAndRescanFromCreationHeight,
+  restartScanFromCreationHeight as runtimeRestartScanFromCreationHeight,
   resyncFromCreationHeight as runtimeResyncFromCreationHeight,
   setWalletCreationHeight as runtimeSetWalletCreationHeight,
   sendCcx,
@@ -177,13 +180,31 @@ async function adoptBuiltWallet(
   };
 }
 
+/**
+ * Tip for a brand-new wallet. A missing or non-positive daemon height uses
+ * `heightAtVersion` so create does not scan from genesis.
+ */
+async function creationHeightForNewWallet(): Promise<number> {
+  try {
+    const height = await buildDaemon().getHeight();
+    if (Number.isFinite(height) && height > 0) return Math.floor(height);
+  } catch {
+    // Unreachable daemon — fall through to the version-file floor.
+  }
+  return heightAtVersion();
+}
+
 export const ConcealWalletService: WalletService = {
   async createWallet(password: string): Promise<CreateWalletResult> {
     await ensureWasmReady();
     // generateMnemonic + buildFromMnemonic applies omitMnemonic on the Account
     // while keeping the phrase only on BuiltWallet for one-time UI reveal.
     const phrase = await generateConcealMnemonic("english");
-    return adoptBuiltWallet(buildFromMnemonic(phrase, 0), password);
+    const creationHeight = await creationHeightForNewWallet();
+    return adoptBuiltWallet(
+      buildFromMnemonic(phrase, creationHeight),
+      password,
+    );
   },
 
   async importWallet(input: ImportWalletInput): Promise<CreateWalletResult> {
@@ -494,6 +515,23 @@ export async function updateWalletSyncSettings(input: {
 /** Persist creation height only; Resync / Delete and resync stay unchanged. */
 export async function setWalletCreationHeight(height: number): Promise<number> {
   return runtimeSetWalletCreationHeight(height);
+}
+
+/** Clamp a proposed creation height below the daemon tip. Does not save it. */
+export async function clampWalletCreationHeight(
+  height: number,
+): Promise<number> {
+  return runtimeClampWalletCreationHeight(height);
+}
+
+/**
+ * Discard the scan in progress and start again from `height`.
+ * Used when the user changes creation height while syncing.
+ */
+export async function restartScanFromCreationHeight(
+  height: number,
+): Promise<number> {
+  return runtimeRestartScanFromCreationHeight(height);
 }
 
 export {

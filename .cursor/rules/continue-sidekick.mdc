@@ -1,8 +1,6 @@
 ---
-description: Use Continue (local Qwen 2.5 14B Q4) as a cheap review/draft sidekick with limited context — never as the authoritative Forge or security reviewer.
-alwaysApply: true
+alwaysApply: false
 ---
-
 # Continue sidekick (local Qwen)
 
 Continue CLI runs a **local** model (`Qwen2.5-14B` Q4). It is cheap and useful, but **context-limited** and weaker than Cursor/Kilo on multi-file or security judgment.

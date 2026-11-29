@@ -10,7 +10,6 @@ import { type BubbleReaction, MessageBubble } from "@/components/MessageBubble";
 import { MobileInstantLink } from "@/components/MobileInstantLink";
 import { NonSelectableText } from "@/components/NonSelectableText";
 import { Sheet } from "@/components/Sheet";
-import { RoomLifecyclePill } from "@/components/StatusBadges";
 import {
   dismissIosKeyboard,
   useIosKeyboardInset,
@@ -27,6 +26,8 @@ import {
   getLastSidecarDetail,
   getMessagesForRoom,
   getTopicRefForRoom,
+  hasLiveRejoinContract,
+  restoreRoomSession,
 } from "@/services/p2p/HolepunchChatTransport";
 import {
   getSidecarBridgeDiagnostic,
@@ -35,6 +36,10 @@ import {
 import { isRetryableConnectFailure } from "@/services/p2p/holepunchPolicy";
 import { resolveRoomTtl } from "@/services/p2p/resolveRoomTtl";
 import {
+  REUSABLE_SESSION_BLOCKED_HINT,
+  reusableSessionBlock,
+} from "@/services/p2p/reusableSession";
+import {
   loadCatalogRoom,
   peekCatalogRoom,
 } from "@/services/p2p/roomCatalogStore";
@@ -42,11 +47,16 @@ import {
   canBroadcastRoomRevoke,
   resolveRoomRevokeIds,
 } from "@/services/p2p/roomRevoke";
+import { loadRoomSession } from "@/services/p2p/roomSessionStore";
 import {
   canComposeMessages,
   composerDisabledReason,
   composerPreferredChannelWithGrace,
 } from "@/services/protocol/composerGate";
+import {
+  type RoomBannerTone,
+  roomBannerModel,
+} from "@/services/protocol/roomBanner";
 import {
   isRelayEligibleStatus,
   isRoomExpired,
@@ -66,6 +76,46 @@ import { formatUnixDateTime, shortRoomId, shortTopicRef } from "@/utils/format";
 import { truncateReplyPreview } from "@/utils/replyPreviewTruncate";
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
+
+const BANNER_DOT_COLOR: Record<RoomBannerTone, string> = {
+  connecting: "var(--secondary)",
+  offline: "var(--text-faint)",
+  error: "var(--danger)",
+};
+
+/** Handshake probe lines. A saved-session rejoin never scans registers. */
+export function registerScanDiag(
+  probe: {
+    hasInitiatorKey: boolean;
+    registerCount: number;
+    matchingRegister: boolean;
+  } | null,
+  lifecycleStatus: string,
+): {
+  initiatorKey: string;
+  registersScanned: string;
+  matchingRegister: string;
+} {
+  if (probe) {
+    return {
+      initiatorKey: probe.hasInitiatorKey ? "yes" : "NO — resend invite",
+      registersScanned: String(probe.registerCount),
+      matchingRegister: probe.matchingRegister ? "yes" : "no",
+    };
+  }
+  if (lifecycleStatus === "pending") {
+    return {
+      initiatorKey: "…",
+      registersScanned: "…",
+      matchingRegister: "…",
+    };
+  }
+  return {
+    initiatorKey: "saved session",
+    registersScanned: "skipped",
+    matchingRegister: "skipped",
+  };
+}
 
 /** L1′ mempool rescan while Holepunch is down (accepted / connecting / failed). */
 const ROOM_RELAY_POLL_MS = 2500;
@@ -87,6 +137,36 @@ function placeholderContact(alias: string): Contact {
     createdAt: "",
     updatedAt: "",
   };
+}
+
+function DiagnosticStatusRow({
+  online,
+  leaving,
+  onLeave,
+}: {
+  online: boolean;
+  leaving: boolean;
+  onLeave: () => void;
+}) {
+  return (
+    <div
+      className="row-flex row-flex--between"
+      style={{ gap: 8, alignItems: "center" }}
+    >
+      <div className="row-flex" style={{ gap: 8, alignItems: "center" }}>
+        {online ? <Wifi size={14} /> : <WifiOff size={14} />}
+        <span>{online ? "Online" : "Offline"}</span>
+      </div>
+      <button
+        type="button"
+        className="btn btn--sm btn--ghost leave-room-btn"
+        onClick={onLeave}
+        disabled={leaving}
+      >
+        {leaving ? "Leaving…" : "LEAVE ROOM"}
+      </button>
+    </div>
+  );
 }
 
 function roomExpiryDiagnosticLine(roomTtl?: number): string {
@@ -136,12 +216,16 @@ function LoadingDiagnosticsSheet({
   roomId,
   contactAlias,
   roomTtl,
+  leaving,
+  onLeave,
   onClose,
 }: {
   open: boolean;
   roomId: string;
   contactAlias?: string;
   roomTtl?: number;
+  leaving: boolean;
+  onLeave: () => void;
   onClose: () => void;
 }) {
   return (
@@ -165,6 +249,11 @@ function LoadingDiagnosticsSheet({
         <div className="muted" style={{ fontSize: 12 }}>
           Full room state appears once opening finishes.
         </div>
+        <DiagnosticStatusRow
+          online={false}
+          leaving={leaving}
+          onLeave={onLeave}
+        />
       </div>
     </Sheet>
   );
@@ -189,7 +278,6 @@ export function ChatRoomScreen() {
   const sendReaction = useChatStore((s) => s.sendReaction);
   const editMessage = useChatStore((s) => s.editMessage);
   const deleteMessage = useChatStore((s) => s.deleteMessage);
-  const retryConnect = useChatStore((s) => s.retryConnect);
   const setMessages = useChatStore((s) => s.setMessages);
   const room = useChatStore((s) => s.rooms.find((r) => r.id === roomId));
   const messages = useChatStore(
@@ -346,6 +434,10 @@ export function ChatRoomScreen() {
   }, [room, catalogRoom, roomId, inviteForRoom]);
 
   const discoveryTopicRef = getTopicRefForRoom(displayRoom.id);
+  const registerDiag = registerScanDiag(
+    handoffProbe,
+    displayRoom.lifecycleStatus,
+  );
 
   const linkedContact = useContactsStore((s) => {
     const cid = displayRoom.contactId;
@@ -442,9 +534,33 @@ export function ChatRoomScreen() {
           .getState()
           .rooms.find((r) => r.id === roomId);
         if (cancelled) return;
-        if (latest?.lifecycleStatus === "connected") return;
+        if (latest?.lifecycleStatus === "connected") {
+          setHandoffHint(null);
+          setHandoffProbe(null);
+          return;
+        }
 
-        // 2) Alice: apply on-chain register if initiator key still present.
+        // A saved or in-memory session rejoins its stored topic.
+        // The register scan is only the first handshake.
+        const savedBlock = reusableSessionBlock(loadRoomSession(roomId));
+        if (savedBlock === "unsupported") {
+          setHandoffHint(REUSABLE_SESSION_BLOCKED_HINT);
+          setHandoffProbe(null);
+          return;
+        }
+        const restored = await restoreRoomSession(roomId);
+        if (cancelled) return;
+        if (restored || savedBlock === "ok" || hasLiveRejoinContract(roomId)) {
+          if (restored) {
+            useChatStore.setState((s) => ({
+              rooms: [...s.rooms.filter((r) => r.id !== roomId), restored],
+            }));
+          }
+          setHandoffHint(null);
+          setHandoffProbe(null);
+          return;
+        }
+
         const probe = await probeInitiatorHandoff(roomId);
         if (cancelled) return;
         setHandoffHint(probe.detail);
@@ -622,15 +738,6 @@ export function ChatRoomScreen() {
     composerRef.current?.focus({ preventScroll: mobileHost });
   }
 
-  async function handleRetry() {
-    setRetrying(true);
-    try {
-      await retryConnect(roomId);
-    } finally {
-      setRetrying(false);
-    }
-  }
-
   async function handleRevokeConfirm() {
     if (revoking) return;
     setRevoking(true);
@@ -650,6 +757,11 @@ export function ChatRoomScreen() {
     }
   }
 
+  function requestLeave() {
+    setDiagOpen(false);
+    setLeaveOpen(true);
+  }
+
   if (!openingRoom && !room && !catalogRoom) {
     return (
       <div className="screen">
@@ -658,8 +770,6 @@ export function ChatRoomScreen() {
           peerStatus="offline"
           roomTopic={displayRoom.roomTopic}
           onShowDiagnostics={() => setDiagOpen(true)}
-          onLeaveRoom={() => setLeaveOpen(true)}
-          leaving={revoking}
         />
         <EmptyState
           title="Room unavailable"
@@ -678,6 +788,8 @@ export function ChatRoomScreen() {
           roomId={roomId}
           contactAlias={displayContact.alias}
           roomTtl={diagnosticRoomTtl}
+          leaving={revoking}
+          onLeave={requestLeave}
           onClose={() => setDiagOpen(false)}
         />
         <LeaveRoomModal
@@ -691,7 +803,13 @@ export function ChatRoomScreen() {
     );
   }
 
-  const offline = displayRoom.peerStatus === "offline";
+  const online = displayRoom.peerStatus === "online";
+  const banner = roomBannerModel({
+    lifecycleStatus: displayRoom.lifecycleStatus,
+    lastConnectError: displayRoom.lastConnectError,
+    alias: displayContact.alias,
+    openingRoom,
+  });
 
   // Pin only when iOS pans the visual viewport; Android overlays keep offsetTop 0.
   // Native keyboard height (no pan) lifts the composer instead of pinning.
@@ -732,66 +850,49 @@ export function ChatRoomScreen() {
         peerStatus={displayRoom.peerStatus}
         roomTopic={displayRoom.roomTopic}
         onShowDiagnostics={() => setDiagOpen(true)}
-        onLeaveRoom={() => setLeaveOpen(true)}
-        leaving={revoking}
+        walletSyncing={walletSyncStatus === "syncing"}
       />
-      <div
-        style={{
-          padding: "8px 14px",
-          display: "flex",
-          gap: 8,
-          alignItems: "center",
-          borderBottom: "1px solid var(--border)",
-          flexShrink: 0,
-        }}
-      >
-        <RoomLifecyclePill status={displayRoom.lifecycleStatus} />
-        {!composeAllowed && (
-          <span className="muted" style={{ fontSize: 12 }}>
-            {disabledReason}
-          </span>
-        )}
-        {viaChain && (
+      {!banner.hidden && (
+        <div
+          style={{
+            height: 24,
+            minHeight: 24,
+            padding: "0 14px",
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            flexWrap: "nowrap",
+            overflow: "hidden",
+            flexShrink: 0,
+            borderBottom: "1px solid var(--border)",
+          }}
+        >
+          <span
+            aria-hidden
+            style={{
+              width: 6,
+              height: 6,
+              borderRadius: "50%",
+              flexShrink: 0,
+              background: BANNER_DOT_COLOR[banner.tone],
+            }}
+          />
           <span
             className="muted"
-            style={{ fontSize: 12 }}
-            title="Delivered via blockchain relay. Live Holepunch starts when they open the app."
+            title={banner.text}
+            style={{
+              fontSize: 12,
+              flex: 1,
+              minWidth: 0,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
           >
-            Delivered — waiting for {displayContact.alias} to open the app
+            {banner.text}
           </span>
-        )}
-        {!holepunchLive && walletSyncStatus === "syncing" && (
-          <span
-            className="muted"
-            style={{ fontSize: 12 }}
-            title="Blockchain is syncing. New relay messages will appear when sync catches up."
-          >
-            Syncing — new messages will appear shortly
-          </span>
-        )}
-        {displayRoom.lifecycleStatus === "connect_failed" &&
-          displayRoom.lastConnectError && (
-            <span
-              className="muted"
-              style={{
-                fontSize: 11,
-                fontFamily: "var(--font-mono, monospace)",
-              }}
-              title={disabledReason ?? undefined}
-            >
-              [{displayRoom.lastConnectError}]
-            </span>
-          )}
-        {displayRoom.lifecycleStatus === "connect_failed" && (
-          <button
-            className="btn btn--sm btn--secondary"
-            disabled={retrying}
-            onClick={handleRetry}
-          >
-            <RefreshCw size={13} /> Retry
-          </button>
-        )}
-      </div>
+        </div>
+      )}
       <div
         style={{
           flex: 1,
@@ -1116,23 +1217,9 @@ export function ChatRoomScreen() {
           <div>Peer: {displayRoom.peerStatus}</div>
           <div>Bootstrap: {displayRoom.bootstrapSource}</div>
           <div>Connect attempts: {displayRoom.connectAttempts ?? 0}</div>
-          <div>
-            Initiator key:{" "}
-            {handoffProbe
-              ? handoffProbe.hasInitiatorKey
-                ? "yes"
-                : "NO — resend invite"
-              : "…"}
-          </div>
-          <div>Registers scanned: {handoffProbe?.registerCount ?? "…"}</div>
-          <div>
-            Matching register:{" "}
-            {handoffProbe
-              ? handoffProbe.matchingRegister
-                ? "yes"
-                : "no"
-              : "…"}
-          </div>
+          <div>Initiator key: {registerDiag.initiatorKey}</div>
+          <div>Registers scanned: {registerDiag.registersScanned}</div>
+          <div>Matching register: {registerDiag.matchingRegister}</div>
           {handoffHint && <div>Handoff: {handoffHint}</div>}
           {displayRoom.lastConnectError && (
             <div>Last error: {displayRoom.lastConnectError}</div>
@@ -1149,10 +1236,11 @@ export function ChatRoomScreen() {
               failing.
             </div>
           )}
-          <div className="row-flex" style={{ gap: 8 }}>
-            {offline ? <WifiOff size={14} /> : <Wifi size={14} />}
-            <span>{offline ? "Offline" : "Online"}</span>
-          </div>
+          <DiagnosticStatusRow
+            online={online}
+            leaving={revoking}
+            onLeave={requestLeave}
+          />
         </div>
       </Sheet>
 

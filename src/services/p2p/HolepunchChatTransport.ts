@@ -5,6 +5,8 @@
  */
 
 import type { RawWalletV1 } from "conceal-wallet-sdk";
+import { isAppAccessLocked } from "@/lib/mobile/AppAccessController";
+import { isMobileHost } from "@/lib/mobile/gnhMobileBridgeTypes";
 import { unsubscribeRoom as ntfyUnsubscribeRoom } from "@/lib/mobile/ntfyWakeBridge";
 import { ConcealSmartMessageAdapter } from "@/services/conceal/ConcealSmartMessageAdapter";
 import {
@@ -43,6 +45,10 @@ import {
   P2PEncryptionAdapter,
 } from "@/services/p2p/P2PEncryptionAdapter";
 import {
+  reusableLiveContract,
+  reusableSessionBlock,
+} from "@/services/p2p/reusableSession";
+import {
   isRoomRevoked,
   rememberRevokedRoom,
 } from "@/services/p2p/revokedRoomsStore";
@@ -57,6 +63,7 @@ import {
 import {
   hydrateRoomSessions,
   loadRoomSession,
+  type RoomSessionSaveOptions,
   removeRoomSession,
   saveRoomSession,
   updateRoomSessionCounters,
@@ -225,6 +232,11 @@ function runConnectSingleFlight(
   });
   inFlightConnects.set(roomId, attempt);
   return attempt;
+}
+
+/** True while `connect` / `attemptConnect` for this room has not settled. */
+export function isRoomConnectInFlight(roomId: string): boolean {
+  return inFlightConnects.has(roomId);
 }
 
 /** Post-connect L1 proof before `connected`. @see docs/security/encryption.md */
@@ -645,27 +657,31 @@ export async function ingestChatRelay(
 
 /**
  * Write keys and counters before the first proof so a failed connect can resume.
- * No-op once a row exists. @see docs/security/encryption.md
+ * No-op once a row exists. `options` is forwarded to `saveRoomSession`. @see docs/security/encryption.md
  */
 export async function persistSessionBeforeSeal(
   contactId: string,
   contract: HolepunchBootstrapContract,
+  options?: RoomSessionSaveOptions,
 ): Promise<boolean> {
   await hydrateRoomSessions();
   if (loadRoomSession(contract.roomId)) return true;
   const sendKeyHex = exportKeyHex(contract.sendKeyRef);
   const recvKeyHex = exportKeyHex(contract.recvKeyRef);
   if (!sendKeyHex || !recvKeyHex) return false;
-  await saveRoomSession({
-    roomId: contract.roomId,
-    contactId,
-    contract,
-    sendKeyHex,
-    recvKeyHex,
-    sendCounter: contract.sendCounter,
-    recvCounter: contract.recvCounter,
-    savedAt: new Date().toISOString(),
-  });
+  await saveRoomSession(
+    {
+      roomId: contract.roomId,
+      contactId,
+      contract,
+      sendKeyHex,
+      recvKeyHex,
+      sendCounter: contract.sendCounter,
+      recvCounter: contract.recvCounter,
+      savedAt: new Date().toISOString(),
+    },
+    options,
+  );
   return true;
 }
 
@@ -682,14 +698,30 @@ export function contractFromSavedSession(
   };
 }
 
-function persistLiveSession(state: RoomState): void {
+function isAppAccessLockError(error: unknown): boolean {
+  return error instanceof Error && error.message === "App access locked";
+}
+
+/** In-memory rooms, including a session whose disk save has not landed. */
+export function listLiveRoomIds(): string[] {
+  return [...rooms.keys()];
+}
+
+/** True when this room already has a contract that may rejoin its stored topic. */
+export function hasLiveRejoinContract(roomId: string): boolean {
+  if (isRoomRevoked(roomId)) return false;
+  const contract = rooms.get(roomId)?.contract ?? contractsByRoom.get(roomId);
+  return reusableLiveContract(roomId, contract);
+}
+
+async function persistLiveSession(state: RoomState): Promise<void> {
   const contract = state.contract ?? contractsByRoom.get(state.room.id);
   const session = state.session;
   if (!contract || !session) return;
   const sendKeyHex = exportKeyHex(session.sendKeyRef);
   const recvKeyHex = exportKeyHex(session.recvKeyRef);
   if (!sendKeyHex || !recvKeyHex) return;
-  void saveRoomSession({
+  await saveRoomSession({
     roomId: state.room.id,
     contactId: state.room.contactId,
     contract: {
@@ -702,7 +734,7 @@ function persistLiveSession(state: RoomState): void {
     sendCounter: session.sendCounter,
     recvCounter: session.recvCounter,
     savedAt: new Date().toISOString(),
-  }).catch(() => undefined);
+  });
 }
 
 /** Restore crypto session + rejoin swarm after reload. */
@@ -719,21 +751,30 @@ export async function restoreRoomSession(
     return null;
   }
   const saved = loadRoomSession(roomId);
-  if (!saved) return null;
-  if (isRoomExpired(saved.contract.roomTtl)) {
+  const savedBlock = reusableSessionBlock(saved);
+  if (saved && isRoomExpired(saved.contract.roomTtl)) {
     void removeRoomSession(roomId).catch(() => undefined);
     return null;
   }
-  importKeyHex(saved.contract.sendKeyRef, saved.sendKeyHex);
-  importKeyHex(saved.contract.recvKeyRef, saved.recvKeyHex);
-  const contract: HolepunchBootstrapContract = {
-    ...saved.contract,
-    sendCounter: saved.sendCounter,
-    recvCounter: saved.recvCounter,
-  };
+  // Unsupported material must not become a new handshake or a different topic.
+  if (savedBlock === "unsupported") return null;
+  const live = rooms.get(roomId)?.contract ?? contractsByRoom.get(roomId);
+  let contract: HolepunchBootstrapContract | null = null;
+  if (saved && savedBlock === "ok") {
+    importKeyHex(saved.contract.sendKeyRef, saved.sendKeyHex);
+    importKeyHex(saved.contract.recvKeyRef, saved.recvKeyHex);
+    contract = {
+      ...saved.contract,
+      sendCounter: saved.sendCounter,
+      recvCounter: saved.recvCounter,
+    };
+  } else if (reusableLiveContract(roomId, live)) {
+    contract = live ?? null;
+  }
+  if (!contract) return null;
   let state = rooms.get(roomId);
   if (!state) {
-    state = ensureRoom(saved.contactId, {
+    state = ensureRoom(saved?.contactId ?? "", {
       roomId,
       roomKeyRef: contract.sessionId,
       bootstrapSource: "conceal-smart-message",
@@ -763,7 +804,7 @@ function maybeMarkConnected(topicRef: string, peerCount: number): void {
         lastConnectError: undefined,
       };
       rooms.set(roomId, state);
-      persistLiveSession(state);
+      void persistLiveSession(state).catch(() => undefined);
       emitRoom(state.room);
       continue;
     }
@@ -792,6 +833,11 @@ function maybeMarkPeerLost(topicRef: string): void {
     };
     rooms.set(roomId, state);
     emitRoom(state.room);
+    // A drop to zero peers does not come back by itself after a background
+    // suspend. Re-join now; single-flight ignores a later peer-count kick.
+    if (state.session && !inFlightConnects.has(roomId)) {
+      void runConnectSingleFlight(roomId, () => attemptConnect(state));
+    }
   }
 }
 
@@ -876,9 +922,9 @@ function handleIncomingFrame(roomId: string, payloadB64: string): void {
         ) {
           proofArrivedEarly.set(roomId, attemptGen);
         }
-        // Idle side answers a reconnecting peer's request; acks never re-ack,
-        // so this cannot ping-pong.
-        if (isRequest && !resolver) {
+        // Answer even while we are waiting. Acks never re-ack, so no ping-pong.
+        // @see docs/security/encryption.md
+        if (isRequest) {
           void sendProofFrame(state, "proof-ack").catch(() => {});
         }
         return;
@@ -922,6 +968,14 @@ function handleIncomingFrame(roomId: string, payloadB64: string): void {
 
 async function attemptConnect(state: RoomState): Promise<ChatRoom> {
   wireBackendOnce();
+  // A locked gate is not a swarm failure. Do not join and do not record unreachable.
+  if (isMobileHost() && isAppAccessLocked()) {
+    return state.room;
+  }
+  const previousStatus = state.room.lifecycleStatus;
+  const previousPeer = state.room.peerStatus;
+  const previousAttempts = state.room.connectAttempts ?? 0;
+  const previousError = state.room.lastConnectError;
   beginProofAttempt(state.room.id);
   const contract = state.contract ?? contractsByRoom.get(state.room.id);
   if (!contract) throw new Error("Missing Holepunch bootstrap contract.");
@@ -971,7 +1025,18 @@ async function attemptConnect(state: RoomState): Promise<ChatRoom> {
   try {
     await backend().ensureConnected();
     await backend().join(topicRef, state.room.id);
-  } catch {
+  } catch (error) {
+    if (isAppAccessLockError(error)) {
+      state.room = {
+        ...state.room,
+        lifecycleStatus: previousStatus,
+        peerStatus: previousPeer,
+        connectAttempts: previousAttempts,
+        lastConnectError: previousError,
+      };
+      rooms.set(state.room.id, state);
+      return state.room;
+    }
     state.room = {
       ...state.room,
       lifecycleStatus: "connect_failed",
@@ -1035,7 +1100,11 @@ async function attemptConnect(state: RoomState): Promise<ChatRoom> {
       touchLastLiveAt(state.room.id);
       clearL2Blip(state.room.id);
       nextAutoRetryAt.delete(state.room.id);
-      persistLiveSession(state);
+      try {
+        await persistLiveSession(state);
+      } catch (error) {
+        console.warn("[gnh] room session save failed", error);
+      }
       emitRoom(state.room);
       void resendRecentLiveSends(state.room.id).catch(() => undefined);
       return state.room;
@@ -1773,9 +1842,20 @@ export function pruneExpiredTtlRoomMessages(nowUnixSec: number): void {
   scheduleTtlPruneTimer();
 }
 
+let chatRoomFlushHeld = false;
+
+/** Block transcript flush while an opened wallet's snapshot is still hydrating. */
+export function holdChatRoomFlush(): void {
+  chatRoomFlushHeld = true;
+}
+
+export function releaseChatRoomFlush(): void {
+  chatRoomFlushHeld = false;
+}
+
 /** Fold in-memory room messages into `rt.raw` (no encrypt/write). */
 export function stageChatRoomsInWallet(): void {
-  if (!localMessageRetentionOn()) return;
+  if (chatRoomFlushHeld || !localMessageRetentionOn()) return;
   const rt = getRuntime();
   if (!rt) return;
   const bag: Record<string, ChatMessage[]> = {};
@@ -1787,6 +1867,7 @@ export function stageChatRoomsInWallet(): void {
 
 /** Save in-memory room messages into the encrypted wallet blob. */
 export async function saveChatRoomsToWallet(): Promise<void> {
+  if (chatRoomFlushHeld) return;
   stageChatRoomsInWallet();
   if (!localMessageRetentionOn()) return;
   const rt = getRuntime();
@@ -1796,32 +1877,51 @@ export async function saveChatRoomsToWallet(): Promise<void> {
 
 /**
  * Load chatRooms (skip live bodies when retention off) then merge L1′ relays.
+ * Merges by message id, notifies room subscribers, and releases the flush hold.
+ * @see docs/features/chat-relay.md
  * @see openspec/changes/archive/2026-09-22-p2p-message-retention/specs/chat-room-persistence/spec.md
  */
 export function hydrateChatRoomsFromWallet(): void {
-  const rt = getRuntime();
-  if (!rt) return;
-  const roomsMap = readChatRooms(rt.raw);
-  const restoreBodies = localMessageRetentionOn();
-  for (const [roomId, entry] of Object.entries(roomsMap)) {
-    if (entry.revoked === true) {
-      rememberRevokedRoom(roomId);
-      messagesByRoom.delete(roomId);
-      continue;
-    }
-    if (isRoomRevoked(roomId)) continue;
-    if (!restoreBodies) continue;
-    const existing = messagesByRoom.get(roomId) ?? [];
-    if (existing.length > 0) continue;
-    messagesByRoom.set(
-      roomId,
-      entry.messages.filter(
+  try {
+    const rt = getRuntime();
+    if (!rt) return;
+    const touched = new Set<string>();
+    const roomsMap = readChatRooms(rt.raw);
+    const restoreBodies = localMessageRetentionOn();
+    for (const [roomId, entry] of Object.entries(roomsMap)) {
+      if (entry.revoked === true) {
+        rememberRevokedRoom(roomId);
+        messagesByRoom.delete(roomId);
+        continue;
+      }
+      if (isRoomRevoked(roomId)) continue;
+      if (!restoreBodies) continue;
+      const restored = entry.messages.filter(
         (m) => !(typeof m.ttlExpiresAt === "number" && m.ttlExpiresAt > 0),
-      ),
-    );
+      );
+      if (restored.length === 0) continue;
+      mergeSnapshotMessages(roomId, restored);
+      touched.add(roomId);
+    }
+    mergeL1RelayTranscripts(rt.raw, touched);
+    pruneExpiredTtlRoomMessages(nowUnix());
+    for (const roomId of touched) emitTranscript(roomId);
+  } finally {
+    releaseChatRoomFlush();
   }
-  mergeL1RelayTranscripts(rt.raw);
-  pruneExpiredTtlRoomMessages(nowUnix());
+}
+
+/** Add snapshot rows missing from memory; in-memory rows win on id. */
+function mergeSnapshotMessages(roomId: string, restored: ChatMessage[]): void {
+  const existing = messagesByRoom.get(roomId) ?? [];
+  if (existing.length === 0) {
+    messagesByRoom.set(roomId, restored);
+    return;
+  }
+  const known = new Set(existing.map((m) => m.id));
+  const merged = [...restored.filter((m) => !known.has(m.id)), ...existing];
+  merged.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  messagesByRoom.set(roomId, merged);
 }
 
 function isRoomBlockedForL1Hydrate(raw: RawWalletV1, roomId: string): boolean {
@@ -1830,7 +1930,7 @@ function isRoomBlockedForL1Hydrate(raw: RawWalletV1, roomId: string): boolean {
 }
 
 /** Merge parsed L1′ relay rows; existing live id wins. */
-function mergeL1RelayTranscripts(raw: RawWalletV1): void {
+function mergeL1RelayTranscripts(raw: RawWalletV1, touched: Set<string>): void {
   const rows: Array<{ record: SdkMessageRecord; direction: "out" | "in" }> = [
     ...readSentRecords(raw).map((record) => ({
       record,
@@ -1867,6 +1967,7 @@ function mergeL1RelayTranscripts(raw: RawWalletV1): void {
           : {}),
       },
     ]);
+    touched.add(roomId);
   }
 }
 
@@ -1946,6 +2047,7 @@ export function getTopicRefForRoom(roomId: string): string | undefined {
 }
 
 export function __resetHolepunchTransport(): void {
+  chatRoomFlushHeld = false;
   clearLiveTranscriptFlushTimer();
   clearTtlPruneTimer();
   for (const u of backendUnsubs) u();

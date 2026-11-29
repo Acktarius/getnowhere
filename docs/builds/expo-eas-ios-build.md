@@ -176,8 +176,31 @@ unchanged).
 
 Keep Expo modules on the SDK 55 line (`npx expo install --check`). An old
 `expo-notifications@0.32.x` build fails Xcode with `EXSharedApplication` not
-in scope. iOS profiles pin `"image": "sdk-55"` and `"node": "22.14.0"` (the
-sdk-55 Mac image otherwise defaults to Node 20.19.4).
+in scope. iOS profiles pin `"image": "macos-tahoe-26.5-xcode-26.6"` and
+`"node": "22.14.0"` (interim; see below). Do not use `latest`, which moves.
+Verify the image on the first `adhoc-ios` build before any `preview-ios` build.
+
+### Interim EAS image (Xcode 26.6, decided 2026-11-24)
+
+**Decision:** stay on Expo SDK 55 and build iOS with
+`macos-tahoe-26.5-xcode-26.6` until notification / peer-wake logic is finished
+and the SDK 58 migration is ready. Do **not** use
+`macos-tahoe-26.6-xcode-27.0` for shipping profiles while on SDK 55.
+
+**Why (incident):** an ad-hoc build made with Xcode 27 launched on a pre–iOS 27
+phone (notifications worked). After the device updated to **iOS 27.2.1**, both
+that ad-hoc binary and a same-night TestFlight preview crashed at launch
+(~1s). Crash report: `EXC_BREAKPOINT` in
+`___UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption_block_invoke`.
+SDK 55 CNG has no `UIApplicationSceneManifest`; the iOS 27 SDK requires the
+UIKit scene lifecycle. Distribution path was not the cause.
+
+**Why interim, not SDK 58 today:** the next ~5–6 weeks need on-device iteration
+for notifications and related bridge behavior. SDK 58 (scenes by default) is
+the proper return to Xcode 27; track that in
+[`expo-sdk-58-upgrade-plan.md`](expo-sdk-58-upgrade-plan.md). Xcode 26.x
+uploads remain accepted until the App Store Connect ITMS-90725 cutoff
+(treat **1 April 2027** as hard stop).
 
 `cd native-wrapper && npm install` prints many **`npm warn ERESOLVE`** /
 `peer @babel/core` lines. Those come from React Native’s Jest Babel plugins
@@ -208,10 +231,10 @@ gateway signs APNs HTTP/2 requests with your AuthKey. **Do not commit the key.**
 ### 2. Create the AuthKey
 
 1. [Keys](https://developer.apple.com/account/resources/authkeys/list) → **+**
-2. Name: `GetNowHere APNs`
-3. Enable Apple Push Notifications service (APNs)
-4. Environment: **Production** (TestFlight / App Store; gateway has one key path today)
-5. Restriction: topic **`im.getnowhere.app`** when offered
+2. Name: `GetNowHere APNs` (letters, digits and spaces only; `-` is rejected)
+3. Enable Apple Push Notifications service (APNs) → **Configure**
+4. Environment: **Sandbox & Production** (one key serves dev builds and TestFlight / App Store)
+5. Key Restriction: **Team Scoped (All Topics)**
 6. Register → note **Key ID** and **Team ID** (Membership) → download `.p8` once
 
 ### 3. Place on the VPS
@@ -230,9 +253,14 @@ chmod 700 /opt/poke-gateway/secrets
 scp AuthKey_XXXXXXXXXX.p8 user@YOUR_VPS:/opt/poke-gateway/secrets/AuthKey.p8
 ```
 
+The container runs as the non-root `poke` user, so the key must be readable by
+that UID (otherwise `/poke` answers `push_unavailable`):
+
 ```bash
-# On VPS
-chmod 600 /opt/poke-gateway/secrets/AuthKey.p8
+# On VPS (container running)
+cd /opt/poke-gateway
+PUID=$(sudo docker compose exec -T poke-gateway id -u)
+sudo chown "$PUID" secrets/AuthKey.p8 && sudo chmod 400 secrets/AuthKey.p8
 ```
 
 In `/opt/poke-gateway/.env`:
@@ -245,8 +273,11 @@ APNS_BUNDLE_ID=im.getnowhere.app
 ```
 
 ```bash
-cd /opt/poke-gateway && docker compose up -d
+cd /opt/poke-gateway && sudo docker compose up -d --force-recreate poke-gateway
 ```
+
+When Apple refuses a push, the gateway logs `apnsStatus` and `apnsReason`
+(for example `InvalidProviderToken`) on the `push_failed` line; never the device token.
 
 `poke-gateway/secrets/` is gitignored. Never upload this key to EAS.
 

@@ -10,6 +10,10 @@ import { useNavNotificationBadges } from "@/hooks/useNavNotificationBadges";
 import type { ContactCategoryTag } from "@/lib/contactCategoryTags";
 import { contactMatchesCategoryTagFilter } from "@/lib/contactCategoryTags";
 import { AddContactSheet } from "@/screens/contacts/AddContactSheet";
+import {
+  CreateInviteLinkSheet,
+  PasteInviteLinkSheet,
+} from "@/screens/contacts/InviteLinkSheets";
 import { useContactsStore } from "@/state/contactsStore";
 import { useWalletStore } from "@/state/walletStore";
 import type { RelationshipStatus } from "@/types/models";
@@ -31,7 +35,18 @@ export function ContactsScreen() {
   const [filter, setFilter] = useState<"all" | RelationshipStatus>("all");
   const [tagFilter, setTagFilter] = useState<ContactCategoryTag[]>([]);
   const [adding, setAdding] = useState(false);
+  const [creatingLink, setCreatingLink] = useState(false);
+  const [pastingLink, setPastingLink] = useState(false);
+  const [sheetTop, setSheetTop] = useState<number | undefined>();
+  const linkActionsRef = useRef<HTMLDivElement>(null);
+  const myAddress = useWalletStore((s) => s.address);
   const searchRef = useRef<HTMLInputElement>(null);
+
+  function openLinkSheet(open: (value: boolean) => void) {
+    const rect = linkActionsRef.current?.getBoundingClientRect();
+    setSheetTop(rect ? rect.bottom + 8 : undefined);
+    open(true);
+  }
   const initialized = useWalletStore((s) => s.initialized);
 
   useEffect(() => {
@@ -49,6 +64,7 @@ export function ContactsScreen() {
       .filter((c) =>
         q
           ? c.alias.toLowerCase().includes(q) ||
+            (c.alsoKnownAs?.toLowerCase().includes(q) ?? false) ||
             c.ccxAddress.toLowerCase().includes(q)
           : true,
       )
@@ -78,6 +94,22 @@ export function ContactsScreen() {
       <div className="screen-scroll">
         <div className="section" style={{ paddingTop: 6 }}>
           <div className="stack stack--gap-2">
+            <div ref={linkActionsRef} className="row-flex" style={{ gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn--sm btn--primary grow"
+                onClick={() => openLinkSheet(setCreatingLink)}
+              >
+                Create invite link
+              </button>
+              <button
+                type="button"
+                className="btn btn--sm btn--secondary grow"
+                onClick={() => openLinkSheet(setPastingLink)}
+              >
+                Paste invite link
+              </button>
+            </div>
             <div style={{ position: "relative" }}>
               <Search
                 size={16}
@@ -165,6 +197,18 @@ export function ContactsScreen() {
           setAdding(false);
           navigate(`/contacts/${id}`);
         }}
+      />
+      <CreateInviteLinkSheet
+        open={creatingLink}
+        myAddress={myAddress}
+        anchorTop={sheetTop}
+        onClose={() => setCreatingLink(false)}
+      />
+      <PasteInviteLinkSheet
+        open={pastingLink}
+        myAddress={myAddress}
+        anchorTop={sheetTop}
+        onClose={() => setPastingLink(false)}
       />
       <BottomNav {...navBadges} />
     </div>

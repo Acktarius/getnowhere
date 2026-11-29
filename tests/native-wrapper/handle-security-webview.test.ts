@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { walletFileWrite } from "../../native-wrapper/src/gnhSecurityNative";
+import {
+  invokeBiometricCommand,
+  walletFileWrite,
+} from "../../native-wrapper/src/gnhSecurityNative";
 import {
   handleSecurityWebViewMessage,
   shouldInjectSecurityResponse,
@@ -44,6 +47,29 @@ describe("handleSecurityWebViewMessage", () => {
       requestId: "req-1",
       lockGeneration: 2,
       available: true,
+    });
+  });
+
+  it("replies with an error when the native biometric call throws", async () => {
+    vi.mocked(invokeBiometricCommand).mockRejectedValueOnce(new Error("boom"));
+    let resolved: Record<string, unknown> | null = null;
+    handleSecurityWebViewMessage(
+      JSON.stringify({
+        channel: "gnh-biometric",
+        direction: "command",
+        requestId: "req-throw",
+        action: "removeCredential",
+        credentialId: "cred-1",
+      }),
+      (r) => {
+        resolved = r;
+      },
+    );
+    await vi.waitFor(() => expect(resolved).not.toBeNull());
+    expect(resolved).toMatchObject({
+      requestId: "req-throw",
+      direction: "response",
+      error: "failed",
     });
   });
 
@@ -255,6 +281,21 @@ describe("shouldInjectSecurityResponse", () => {
 
   it("allows current-generation responses", () => {
     expect(shouldInjectSecurityResponse({ lockGeneration: 3 }, 3)).toBe(true);
+  });
+
+  it("delivers a stale lock rejection so the caller fails fast", () => {
+    expect(
+      shouldInjectSecurityResponse({ lockGeneration: 2, error: "locked" }, 3),
+    ).toBe(true);
+    expect(
+      shouldInjectSecurityResponse({ lockGeneration: 2, reason: "locked" }, 3),
+    ).toBe(true);
+  });
+
+  it("still drops a stale response that carries data", () => {
+    expect(
+      shouldInjectSecurityResponse({ lockGeneration: 2, value: "secret" }, 3),
+    ).toBe(false);
   });
 
   it("allows legacy responses without lockGeneration", () => {

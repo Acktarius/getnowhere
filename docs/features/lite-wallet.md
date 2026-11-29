@@ -26,6 +26,13 @@ messages before they mine. Chat `create` / `register` from a **known** `paymentI
 (existing contact) are actionable immediately. Unknown payment IDs never become invites.
 Do not treat 0-conf as proof for establishing a *new* relationship.
 
+**Daemon deadline:** each daemon HTTP call keeps its abort timer armed until the
+response body is buffered (`src/services/conceal/sync/daemon-fetch.ts`, 30s). A
+stall after response headers, or a `fetch` that never settles when the WebView
+ignores abort, rejects as a timeout, so range fetch can split and retry. The
+deep-catch-up pool list and node probes use that same buffered read (10s), so
+one hung peer cannot freeze height updates until the process is killed.
+
 **Live poll (parity with next-wallet #112):** while the wallet is open, the app polls
 sync at ~2.5s while catching up and ~5s near tip (`useWalletLiveSync`). Each tick
 awaits sync then pushes **balance + history** into Zustand together (keep-alive
@@ -36,6 +43,17 @@ check (~8s) so a stuck persist cannot hide Create room, then polls every ~3s onl
 the relationship is not eligible or an invite is still outstanding.
 0-conf received copies are kept for a **2h grace** after leaving the mempool so the
 mempool→block gap cannot erase chat creates before Accept appears.
+
+**Sync pass:** each pass reads the height first. It then re-scans the last **3** real blocks
+below the scanned height (never below the creation height), so a tx a node indexed late (#98)
+and reorgs up to 3 blocks deep are still folded. Near the tip, a pass scans the mempool once,
+after the fold. Far behind (deep catch-up), it also scans the mempool before catching up, so
+0-conf invites still appear.
+
+**Before a send:** every spend (`sendCcx`, `sendSmartMessage`) does one height request. If the
+wallet is at most 2 blocks behind, it sends without waiting for any sync pass. If it is behind,
+or the height is unknown or slow, it runs a bounded sync first (which may itself save the
+wallet). Own unconfirmed spends are excluded through their pending key images.
 
 ## Import
 
@@ -79,6 +97,8 @@ lowercase, digit, and symbol characters, plus confirmation. They are capped at
 After a successful import the app navigates to **`/wallet`** (not a passcode / password-change
 screen). App unlock passcode can be set later under Settings → Passcode.
 
+**New wallet:** create calls daemon `getheight` and stores that tip as `creationHeight`, so sync starts at the current chain. If the daemon does not return a positive height, create uses `heightAtVersion` from `src/lib/wallet/height-at-version.json` instead of block 0. (`scripts/patch.sh` refreshes that pin only; the repo-root `version` file stays release numbers.)
+
 **Open / import / restore:** decrypt and enter the app immediately. Tip catch-up runs in the
 background (`resync` + `useWalletLiveSync`) so L2 chat is usable while L1 sync continues.
 
@@ -87,6 +107,14 @@ background (`resync` + `useWalletLiveSync`) so L2 chat is usable while L1 sync c
 show smart-message **transactions** in history (fee dot) but do **not** recreate
 chat rooms. Settings **Resync** re-scans txs for balance integrity only.
 
+## First screen
+
+Opening a stored wallet lands on **Chats** when that wallet has a contact or a room, and on **Wallet** when both are empty. Creating a wallet opens **Wallet**. Import opens **Wallet**.
+
+While the wallet is synced and total balance is at or under **0.0111 CCX** (one on-chain fallback message), Wallet shows a hint that CCX is needed for room creation and fallback messaging on the blockchain. The hint appears after sync settles, so a not-yet-loaded balance does not flash it.
+
+On a contact, **Create room** stays disabled until `syncStatus` is `synced`. Until then the contact banner shows wallet icon, scanned height / chain tip, and a spinning arrow between the name and the share button.
+
 ## Settings
 
 - **Sync speed** — DOOM-labeled profiles; persisted as `options.readSpeed`.
@@ -94,7 +122,10 @@ chat rooms. Settings **Resync** re-scans txs for balance integrity only.
 - **Blockchain rescan** — Settings → Sync: creation height is editable (click the
   value); clamped to `[0, tip)` and stored on the wallet for later Resync /
   Delete and resync. Those buttons still only rewind or wipe+rewind from the
-  stored height — they do not change it.
+  stored height — they do not change it. While a scan is in progress the height
+  stays editable; confirming a new value discards transactions found so far and
+  restarts the scan from that height. When the wallet is not syncing, editing
+  the height only saves it.
 - **Wallet password** — re-encrypts the local wallet blob (`/settings/wallet-password`).
   Distinct from the app unlock passcode.
 - **Backup** — `/settings/backup`: reveal seed & keys, show export QR, download

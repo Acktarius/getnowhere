@@ -45,7 +45,7 @@ App install + notification permission granted (iOS)  OR  F-Droid build starts nt
   → stored locally as ownPokeId, included in the next invite handshake
 
 F-Droid: ownPokeId generated locally (no gateway registration needed);
-          subscribes to https://ntfy.getnowhere.im/gnh-<ownPokeId>/json via SSE (OkHttp)
+          subscribes to https://ntfy.getnowhere.im/gnh-<ownPokeId>/sse via OkHttp
 ```
 
 Gateway routing on `POST /poke { to }` (no extra fields — deployed schema rejects them):
@@ -179,6 +179,13 @@ must pass Face ID / passcode when he later opens the app. It must not suppress p
 By the time Bob reads the banner and taps (human latency: several seconds to a minute),
 the L1′ tx has propagated through the Conceal network.
 
+On Android the ntfy payload is a JSON envelope whose `message` is `wake`. The phone
+subscribes with OkHttp to `/sse`. A wake schedules sync. It posts `Get NowHere` /
+`New message` only after `Activity.onStop` (Home key or a finished swipe-up).
+`onStart` clears that. React Native AppState is not the cue. Logcat tag
+`GnhNtfyWake` records `backgrounded`, notification permission, channel importance,
+and whether `notify` ran.
+
 ### Blockchain sync caveat on wake
 
 When Bob taps the banner and the app opens, his wallet sync may not have caught up yet. The app
@@ -201,7 +208,7 @@ When Bob taps the banner and the app opens, his wallet sync may not have caught 
 
 Both iOS and F-Droid use the same `pokeHandle` wire format (`ph` field in L1). The gateway
 routes to APNs if a registered token is found; otherwise falls back to ntfy POST on
-`gnh-<pokeHandle>`. F-Droid subscribes to `https://ntfy.getnowhere.im/gnh-<ownPokeId>/json`
+`gnh-<pokeHandle>`. F-Droid subscribes to `https://ntfy.getnowhere.im/gnh-<ownPokeId>/sse`
 via OkHttp SSE; `GnhNtfyWakeModule` receives the `wake` message and calls
 `RemoteNodeBackgroundSyncScheduler.scheduleSoonRemoteNodeSync`.
 
@@ -218,11 +225,13 @@ is achieved via **ntfy SSE**.
 #### How it works
 
 The F-Droid build generates `ownPokeId` locally (10 bytes, base64url, 14 chars) and includes
-it in the L1 `ph` field exactly like iOS — no gateway registration needed. The device
+it in the L1 `ph` field exactly like iOS — no gateway registration needed. The listener is
+in the app process, so it is opened again on each app start while Wake contact stays on,
+and when a room handle is created. The device
 subscribes to:
 
 ```
-https://ntfy.getnowhere.im/gnh-<ownPokeId>/json   (OkHttp SSE, persistent, no Authorization header)
+https://ntfy.getnowhere.im/gnh-<ownPokeId>/sse   (OkHttp SSE, persistent, no Authorization header)
 ```
 
 When Alice pokes Bob's gateway handle and no APNs token is found (DB miss), the gateway
@@ -280,8 +289,8 @@ The gateway's trust surface is intentionally narrower than what the blockchain a
 pokeHandles are **room-scoped**, not account-scoped. Their lifecycle follows the room:
 
 ```
-1. Bob grants notification permission (once, at install)
-2. App registers token at gateway → receives pokeHandle
+1. Bob turns Wake contact on in Settings and allows the system prompt
+2. App registers the token at the gateway → receives pokeHandle
 3. Bob accepts Alice's invite → chat.register carries pokeHandle
 4. Alice stores Bob's pokeHandle for this room
 5. Room expires (roomTtl) or is revoked → room destroyed → handle no longer used
@@ -295,7 +304,8 @@ The new `chat.register` carries a new pokeHandle. No stale-handle problem.
 pokeHandle. The app calls `registerForRemoteNotifications()` on every launch and posts the
 current token to the gateway. The gateway upserts: same pokeHandle, new underlying token.
 Alice's stored pokeHandle keeps working transparently. F-Droid builds keep the same locally
-generated `ownPokeId` for the room lifetime — no token rotation needed.
+generated `ownPokeId` for the room lifetime — no token rotation needed. The ntfy listener
+is opened again on each app start while Wake contact stays on.
 
 **Invalid token cleanup:** APNs `410 Unregistered` → gateway deletes the handle entry.
 Future pokes for that handle fall through to the ntfy path or are silent no-ops.
@@ -334,9 +344,23 @@ relay (plus an immediate poke when first dropping from L2 after `lastPokedAt` wa
 **Gateway rate limit:** 1 poke per 5 minutes per pokeHandle, plus a process-wide cap
 (burst 10, then 1 per second). The wide cap is checked first and returns `429`
 with `Retry-After: 1` before ntfy or APNs. It stops a caller from rotating fresh
-handles to publish once per id. The gateway does not trust `X-Forwarded-For`;
-client IP limiting belongs at the reverse proxy. The ntfy publish aborts after
-5 seconds.
+handles to publish once per id. The ntfy publish aborts after 5 seconds.
+
+**Register limit:** `POST /register` is capped globally (burst 60, then 1 per
+second) and per client IP (burst 20, then 1 per minute; generous for carrier
+NAT) → `429` + `Retry-After: 60`. The client IP is the single hop nginx appends
+to `X-Forwarded-For` (`trustOneProxy`); client-sent values are ignored. IPs stay
+in memory only and are never logged. Blanket per-IP limits stay at nginx
+(`limit_req`, see `poke-gateway/README.md`).
+
+**CORS is not access control:** the app UI runs in a `file://` WebView, so the
+gateway answers preflights and sends `Access-Control-Allow-Origin: *`. Scripts
+ignore CORS; every endpoint is designed to be safe for any caller. User-Agent
+filtering or a key compiled into the app would not stop a script either.
+
+**Known gap (next app build):** anyone holding a pokeHandle can today rotate its
+token or delete it. Planned fix: `/register` returns an owner key (stored hashed);
+rotation and delete require it. Peers only ever see the handle.
 
 **Bearer capability:** a pokeHandle is a bearer token. Any party who holds it can poke that
 device. Alice holds Bob's handle by design (she accepted his invite). She cannot share it
@@ -391,7 +415,8 @@ Minimal HTTP service (single Node process or serverless):
 
 - iOS: `registerForRemoteNotifications()` result → `POST /gateway/register`; refresh on token
   change; call `DELETE /gateway/register` when push wake disabled
-- Android (F-Droid): generates `ownPokeId` locally; subscribes to ntfy SSE on room accept;
+- Android (F-Droid): generates `ownPokeId` locally; subscribes to ntfy SSE when Wake is
+  turned on, again on each app start while it stays on, and when a room handle is created.
   `GnhNtfyWakeModule` handles wake events; no gateway registration
 - Store `ownPokeId` / `pokeHandle` in local settings alongside existing `privacy.*` keys
 
@@ -410,7 +435,15 @@ Toggles adjacent to the Notifications master switch (`SettingsScreen.tsx`):
 
 - **Wake contact** (`privacy.pushWakeEnabled`) — generic APNs/ntfy ping on
   invite accepted and new message. No names or preview. Default **off**.
-  Enable requests OS permission + token refresh. Off → `deletePokeHandle()`, no pokes.
+  Turning it on runs, in order: OS permission (wait for the user's answer) →
+  iOS only: APNs device token (fetched by the shell only after a granted
+  answer) → `POST /register` at the gateway → poke handle saved → toggle on.
+  Android: permission granted → `subscribeAll()`, no gateway. The same subscribe runs
+  again on each app start while Wake stays on, and when a room handle is created.
+  Any failed step
+  keeps the toggle off with a message under it — see
+  `local-background-notifications.md` (Settings and permissions).
+  Off → `deletePokeHandle()`, no pokes.
 - **Notification banner** — local lock-screen alert only for
   “You received a room invite.” not L1′ previews.
 
@@ -538,9 +571,10 @@ Also verify `buildPokeTokenDispatchScript` output calls `_dispatchPokeToken` whe
 | `pokeGatewayClient` fetch wrapper | Thin pass-through; errors are network failures; gateway has its own tests |
 | `partnerPokeHandle` catalog persistence | Serialize/deserialize path identical to existing fields; covered by `tests/p2p/room-catalog.test.ts` patterns |
 | `pushWakeEnabled` settings default | `tests/state/settings-store-push-wake.test.ts` — default, persist, delete on opt-out |
-| Settings UI toggle | `tests/screens/SettingsScreen.push-wake.test.tsx` — renders on mobile, calls `applyPushWakeEnabled` |
-| `applyPushWakeEnabled` | `tests/services/poke/apply-push-wake-setting.test.ts` — permission + token refresh on enable |
-| Poke native bridge | `tests/native-wrapper/handle-poke-webview-message.test.ts` — `refreshToken` command |
+| Settings UI toggle | `tests/screens/SettingsScreen.push-wake.test.tsx`, `tests/screens/SettingsScreen.notification-permission.test.tsx` — pending, messages, reconciliation |
+| `applyPushWakeEnabled` | `tests/services/poke/apply-push-wake-setting.test.ts` — on only after grant + registration; opt-out unchanged |
+| Permission ordering (shell) | `tests/native-wrapper/resolve-notification-permission*.test.ts` — no token before the answer |
+| Poke native bridge | `tests/native-wrapper/handle-poke-webview-message.test.ts` — `refreshToken` command (no web sender since the request/reply change) |
 | `pushTokenBridge` / `usePushTokenBridge` | React hook wrapping `window.gnhMobile.onPokeToken`; covered by the bridge injection test above |
 
 ---
