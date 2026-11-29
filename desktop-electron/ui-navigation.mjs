@@ -69,12 +69,48 @@ export function isAllowedUiUrl(rawUrl, policy) {
   return isPathInside(policy.dirPath, candidate);
 }
 
-/** @param {import("electron").WebContents} contents @param {UiNavPolicy} policy */
-export function installUiNavigationGuards(contents, policy) {
+/**
+ * Public GitHub Pages docs (Privacy Policy). Open outside the UI window.
+ * @param {string} url
+ */
+export function isPublicDocsHttpsUrl(url) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.hostname !== "acktarius.github.io") return false;
+    const path = parsed.pathname.endsWith("/")
+      ? parsed.pathname
+      : `${parsed.pathname}/`;
+    return path === "/getnowhere/" || path.startsWith("/getnowhere/");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {import("electron").WebContents} contents
+ * @param {UiNavPolicy} policy
+ * @param {{ openExternal?: (url: string) => Promise<void> }} [deps]
+ */
+export function installUiNavigationGuards(contents, policy, deps = {}) {
+  const openExternal =
+    deps.openExternal ??
+    ((url) => import("electron").then(({ shell }) => shell.openExternal(url)));
+
   contents.on("will-navigate", (event, url) => {
+    if (isPublicDocsHttpsUrl(url)) {
+      event.preventDefault();
+      void openExternal(url);
+      return;
+    }
     if (!isAllowedUiUrl(url, policy)) event.preventDefault();
   });
-  contents.setWindowOpenHandler(() => ({ action: "deny" }));
+  contents.setWindowOpenHandler((details) => {
+    if (isPublicDocsHttpsUrl(details.url)) {
+      void openExternal(details.url);
+    }
+    return { action: "deny" };
+  });
 }
 
 /** @param {string} filePath @returns {UiNavPolicy} */

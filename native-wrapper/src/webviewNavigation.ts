@@ -79,6 +79,32 @@ export function getWebViewOriginWhitelist(
 /** @deprecated Prefer getWebViewOriginWhitelist(); Android-only snapshot. */
 export const WEBVIEW_ORIGIN_WHITELIST = getWebViewOriginWhitelist();
 
+/**
+ * Public docs on GitHub Pages (Privacy Policy). Open in the system browser —
+ * never as in-WebView navigation.
+ * @see documentation/content/privacy-policy.mdx
+ */
+export const PUBLIC_DOCS_HTTPS_HOST = "acktarius.github.io";
+export const PUBLIC_DOCS_HTTPS_PATH_PREFIX = "/getnowhere/";
+
+/** True when `url` is under our public documentation site (https only). */
+export function isPublicDocsHttpsUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.hostname !== PUBLIC_DOCS_HTTPS_HOST) return false;
+    const path = parsed.pathname.endsWith("/")
+      ? parsed.pathname
+      : `${parsed.pathname}/`;
+    return (
+      path === PUBLIC_DOCS_HTTPS_PATH_PREFIX ||
+      path.startsWith(PUBLIC_DOCS_HTTPS_PATH_PREFIX)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Allow top-level WebView navigation to packaged asset UI only. */
 export function isAllowedWebViewNavigationUrl(
   url: string,

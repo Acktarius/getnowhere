@@ -4,6 +4,7 @@ import {
   getWebViewOriginWhitelist,
   isAllowedWebViewNavigationUrl,
   isIosAppBundleUiFileUrl,
+  isPublicDocsHttpsUrl,
   normalizeIosFileUrl,
 } from "../../native-wrapper/src/webviewNavigation";
 
@@ -47,6 +48,11 @@ describe("isAllowedWebViewNavigationUrl", () => {
       isAllowedWebViewNavigationUrl("file:///android_asset/other/index.html"),
     ).toBe(false);
     expect(isAllowedWebViewNavigationUrl("javascript:alert(1)")).toBe(false);
+    expect(
+      isAllowedWebViewNavigationUrl(
+        "https://acktarius.github.io/getnowhere/privacy-policy/",
+      ),
+    ).toBe(false);
   });
 
   it("allows about:blank and empty iOS probe URLs", () => {
@@ -180,5 +186,32 @@ describe("getWebViewOriginWhitelist", () => {
       "file://*",
       "file:///var/containers/Bundle/Application/App.app/ui/*",
     ]);
+  });
+});
+
+describe("isPublicDocsHttpsUrl", () => {
+  it("allows only our GitHub Pages docs host and path", () => {
+    expect(
+      isPublicDocsHttpsUrl(
+        "https://acktarius.github.io/getnowhere/privacy-policy/",
+      ),
+    ).toBe(true);
+    expect(
+      isPublicDocsHttpsUrl("https://acktarius.github.io/getnowhere/"),
+    ).toBe(true);
+    expect(
+      isPublicDocsHttpsUrl(
+        "https://acktarius.github.io/getnowhere/privacy-policy",
+      ),
+    ).toBe(true);
+    expect(isPublicDocsHttpsUrl("http://acktarius.github.io/getnowhere/")).toBe(
+      false,
+    );
+    expect(isPublicDocsHttpsUrl("https://evil.example/getnowhere/")).toBe(
+      false,
+    );
+    expect(isPublicDocsHttpsUrl("https://acktarius.github.io/other/")).toBe(
+      false,
+    );
   });
 });
