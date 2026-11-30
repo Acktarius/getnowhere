@@ -51,7 +51,8 @@ ABI is **arm64-v8a** only (`android-arm64`). That matches
 | NDK | `28.2.13676358` (bare-kit `android/build.gradle`) |
 | CMake / Ninja / bare-make | `cmake-runtime` 4.1.1, `ninja-runtime` 1.13.1, `bare-make` 1.7.2 |
 | CMake modules | `cmake-bare` 1.7.6, `cmake-fetch` 1.4.9, `cmake-napi` 1.2.2, `cmake-npm` 1.1.0 (bare-kit v2.0.2 lockfile) |
-| `bare-compat-napi` | 1.4.2. Linked into `sodium-native` and `udx-native` before configure. `npm ci` does not install it. |
+| `bare-compat-napi` | 1.4.0. Linked into `sodium-native` and `udx-native` before configure. `npm ci` does not install it. 1.4.1 changes `js_set_array_elements`. |
+| `bare-headers` | 1.28.7. `cmake-bare` would download `@latest`. 1.32+ changes the same function. libjstl `#098664c` passes `const js_value_t **`. |
 | JDK | 21 |
 
 Worklet addons, from `holepunch-sidecar/package-lock.json`. Native library

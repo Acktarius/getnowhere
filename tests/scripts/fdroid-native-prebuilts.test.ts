@@ -22,6 +22,7 @@ import {
   androidMakeDefines,
   envWithNativeTools,
   linkCmakeModules,
+  pinBareHeadersDownload,
 } from "../../native-wrapper/scripts/fdroid-native-tools.mjs";
 import {
   fdroidWorkflowProblems,
@@ -101,7 +102,8 @@ describe("fdroid pins", () => {
     expect(addonSoName("sodium-native", "5.1.0")).toBe(
       "libsodium-native.5.1.0.so",
     );
-    expect(TOOL_PINS.bareCompatNapi).toBe("1.4.2");
+    expect(TOOL_PINS.bareCompatNapi).toBe("1.4.0");
+    expect(TOOL_PINS.bareHeaders).toBe("1.28.7");
   });
 
   it("pins addon configure to NDK 28 and the shared libc++", () => {
@@ -167,6 +169,33 @@ describe("fdroid pins", () => {
     expect(
       existsSync(path.join(bareUrl, "node_modules/bare-compat-napi")),
     ).toBe(false);
+  });
+
+  it("pins only the bare-headers download inside cmake-bare", () => {
+    const repo = tempRepo();
+    const cmakeDir = path.join(repo, "addon/node_modules/cmake-bare");
+    mkdirSync(cmakeDir, { recursive: true });
+    const cmake = [
+      "function(download_bare result)",
+      '  set(ARGV_VERSION "latest")',
+      "endfunction()",
+      "function(download_bare_headers result)",
+      '  set(ARGV_VERSION "latest")',
+      "endfunction()",
+      "",
+    ].join("\n");
+    const cmakePath = path.join(cmakeDir, "cmake-bare.cmake");
+    writeFileSync(cmakePath, cmake);
+    pinBareHeadersDownload(path.join(repo, "addon"), "1.28.7");
+    const patched = readFileSync(cmakePath, "utf8");
+    expect(patched).toContain(
+      'function(download_bare result)\n  set(ARGV_VERSION "latest")',
+    );
+    expect(patched).toContain(
+      'function(download_bare_headers result)\n  set(ARGV_VERSION "1.28.7")',
+    );
+    pinBareHeadersDownload(path.join(repo, "addon"), "1.28.7");
+    expect(readFileSync(cmakePath, "utf8")).toBe(patched);
   });
 
   it("inserts an arm64 abi filter once", () => {

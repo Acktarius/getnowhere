@@ -165,3 +165,34 @@ export function linkCmakeModules(packageDir, toolsDir) {
     execFileSync("cp", ["-a", from, to], { stdio: "inherit" })
   }
 }
+
+/**
+ * cmake-bare downloads bare-headers@latest. Pin that default to the 1.28 headers.
+ * @param {string} packageDir
+ * @param {string} version
+ * @see docs/builds/fdroid-android-natives.md
+ */
+export function pinBareHeadersDownload(packageDir, version) {
+  const cmakePath = join(packageDir, "node_modules/cmake-bare/cmake-bare.cmake")
+  if (!existsSync(cmakePath)) {
+    console.error(`Missing ${cmakePath}. Link cmake-bare into this addon first.`)
+    process.exit(1)
+  }
+  const text = readFileSync(cmakePath, "utf8")
+  const start = text.indexOf("function(download_bare_headers result)")
+  if (start === -1) {
+    console.error(`${cmakePath} has no download_bare_headers`)
+    process.exit(1)
+  }
+  const next = text.indexOf("\nfunction(", start + 1)
+  const end = next === -1 ? text.length : next
+  const slice = text.slice(start, end)
+  const pin = `set(ARGV_VERSION "${version}")`
+  if (slice.includes(pin)) return
+  const replaced = slice.replace('set(ARGV_VERSION "latest")', pin)
+  if (replaced === slice) {
+    console.error(`${cmakePath} download_bare_headers has no "latest" default`)
+    process.exit(1)
+  }
+  writeFileSync(cmakePath, text.slice(0, start) + replaced + text.slice(end))
+}

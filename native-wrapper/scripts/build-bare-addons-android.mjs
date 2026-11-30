@@ -6,12 +6,20 @@ import { execFileSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import { ADDONS, ANDROID_ABI, BARE_HOST, addonSoName, isArm64Elf } from "./fdroid-native-pins.mjs"
+import {
+  ADDONS,
+  ANDROID_ABI,
+  BARE_HOST,
+  TOOL_PINS,
+  addonSoName,
+  isArm64Elf,
+} from "./fdroid-native-pins.mjs"
 import {
   androidMakeDefines,
   ensureNativeTools,
   envWithNativeTools,
   linkCmakeModules,
+  pinBareHeadersDownload,
   requireAndroidHome,
   requireNdk,
   run,
@@ -72,6 +80,7 @@ function buildAddons() {
     console.log(`Building ${addon.name}@${addon.version} for ${BARE_HOST}`)
     removeAndroidPrebuilds(packageDir)
     linkCmakeModules(packageDir, tools.dir)
+    pinBareHeadersDownload(packageDir, TOOL_PINS.bareHeaders)
     const buildDir = join(packageDir, "build-fdroid")
     rmSync(buildDir, { recursive: true, force: true })
     const defines = androidMakeDefines(ndk).flatMap((entry) => ["--define", entry])
