@@ -36,7 +36,7 @@ We do **not** use your device address book, phone number, or email as identity.
 Camera access is for scanning QR codes. Photo library access is for reading a
 QR image or sharing a photo in chat. Face ID / Touch ID unlocks the app or
 wallet on device. Microphone permission may appear for possible future voice
-features; <!-- TODO: confirm --> voice chat is not a current product feature.
+features; voice chat is not a current product feature (confirm before claiming otherwise).
 We do **not** request location permission.
 
 ## How messages are protected
@@ -56,7 +56,7 @@ We do **not** request location permission.
 | Service | What it sees | Retention |
 | --- | --- | --- |
 | **Poke gateway** (wake routing) | Opaque poke handle, APNs device token, platform, environment, last update time. No chat text, Conceal address, or room title. | Handles expire after **30 days** without re-registration (configurable server-side). Deleted when you delete wallet / reset app data (best-effort revoke), or when expired. |
-| **ntfy** (`ntfy.getnowhere.im`, Android wake) | Wake events on a room tag and timing. Not chat text, address, or room title. | <!-- TODO: confirm --> exact ntfy message retention on our host; treated as short-lived wake signals |
+| **ntfy** (`ntfy.getnowhere.im`, Android wake) | Wake events on a room tag and timing. Not chat text, address, or room title. | Exact retention on our host is not verified in-repo; treated as short-lived wake signals |
 | **Conceal Network** | Encrypted smart-message payloads and public chain metadata | Permanent on the public chain (as with any blockchain data) |
 | **Holepunch / Hyperswarm** | Peer transport; no Get NowHere chat server | Ephemeral to the connection; we do not store L2 chat on our servers |
 | **Apple Push Notification service** | Device token and push delivery metadata; push body is a generic wake, not message content | Per Apple’s practices |
