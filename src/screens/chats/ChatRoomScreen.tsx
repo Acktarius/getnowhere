@@ -852,47 +852,48 @@ export function ChatRoomScreen() {
         onShowDiagnostics={() => setDiagOpen(true)}
         walletSyncing={walletSyncStatus === "syncing"}
       />
-      {!banner.hidden && (
-        <div
+      {/* Fixed-height slot: stay mounted when idle so DHT blips don't shift the thread. */}
+      <div
+        aria-hidden={banner.hidden}
+        style={{
+          height: 24,
+          minHeight: 24,
+          padding: "0 14px",
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          flexWrap: "nowrap",
+          overflow: "hidden",
+          flexShrink: 0,
+          borderBottom: "1px solid var(--border)",
+          visibility: banner.hidden ? "hidden" : "visible",
+        }}
+      >
+        <span
+          aria-hidden
           style={{
-            height: 24,
-            minHeight: 24,
-            padding: "0 14px",
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            flexWrap: "nowrap",
-            overflow: "hidden",
+            width: 6,
+            height: 6,
+            borderRadius: "50%",
             flexShrink: 0,
-            borderBottom: "1px solid var(--border)",
+            background: BANNER_DOT_COLOR[banner.tone],
+          }}
+        />
+        <span
+          className="muted"
+          title={banner.hidden ? undefined : banner.text}
+          style={{
+            fontSize: 12,
+            flex: 1,
+            minWidth: 0,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
           }}
         >
-          <span
-            aria-hidden
-            style={{
-              width: 6,
-              height: 6,
-              borderRadius: "50%",
-              flexShrink: 0,
-              background: BANNER_DOT_COLOR[banner.tone],
-            }}
-          />
-          <span
-            className="muted"
-            title={banner.text}
-            style={{
-              fontSize: 12,
-              flex: 1,
-              minWidth: 0,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {banner.text}
-          </span>
-        </div>
-      )}
+          {banner.text}
+        </span>
+      </div>
       <div
         style={{
           flex: 1,

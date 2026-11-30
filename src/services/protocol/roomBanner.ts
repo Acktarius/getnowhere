@@ -16,7 +16,7 @@ const TERMINAL_TEXT: Partial<Record<RoomLifecycleStatus, string>> = {
   destroyed: "Room destroyed",
 };
 
-/** Single-line chat room status under the header; hidden once L2 is connected. */
+/** Single-line chat room status under the header; idle (hidden) once L2 is connected — UI keeps the row mounted. */
 export function roomBannerModel(input: {
   lifecycleStatus: RoomLifecycleStatus;
   lastConnectError?: string;
