@@ -9,6 +9,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   network: "mainnet",
   appAccessBiometricEnabled: false,
   dataUnlockBiometricEnabled: false,
+  linksEnabled: false,
   privacy: {
     localMessageRetention: true,
     hideBalancesByDefault: false,
@@ -67,6 +68,7 @@ type SettingsStore = AppSettings & {
   setPrivacy: (patch: Partial<AppSettings["privacy"]>) => void;
   setAppAccessBiometric: (on: boolean) => void;
   setDataUnlockBiometric: (on: boolean) => void;
+  setLinksEnabled: (on: boolean) => void;
   reset: () => void;
 };
 
@@ -133,6 +135,12 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
   setDataUnlockBiometric: (dataUnlockBiometricEnabled) =>
     set((s) => {
       const next = { ...s, dataUnlockBiometricEnabled };
+      persist(next);
+      return next;
+    }),
+  setLinksEnabled: (linksEnabled) =>
+    set((s) => {
+      const next = { ...s, linksEnabled };
       persist(next);
       return next;
     }),

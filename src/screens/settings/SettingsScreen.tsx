@@ -5,6 +5,7 @@ import {
   Gauge,
   Info,
   KeyRound,
+  Link2,
   Network,
   Pickaxe,
   RefreshCw,
@@ -500,6 +501,13 @@ export function SettingsScreen() {
                 sub="Auto-lock, app access, and data unlock"
               />
             ) : null}
+            <PrivacySettingItem
+              icon={Link2}
+              title="Enable link"
+              description="Tap http and https addresses in a chat bubble to open them in your browser."
+              on={s.linksEnabled}
+              onToggle={s.setLinksEnabled}
+            />
             <LinkRow
               to="/settings/wallet-password"
               icon={KeyRound}

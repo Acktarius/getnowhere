@@ -1,0 +1,1 @@
+- fix : flickering connection status bar

@@ -46,6 +46,8 @@ interface GnhDesktopBridge {
   >;
   saveRoomSessions?(json: string): Promise<{ mode: "os" } | { mode: "wallet" }>;
   clearRoomSessions?(): Promise<void>;
+  /** Open an http(s) URL in the system browser. Electron only. */
+  openExternalUrl?(url: string): Promise<void>;
 }
 
 /** Mobile Expo WebView bridge (Bare worklet behind postMessage). Token is RN-only. */

@@ -104,7 +104,10 @@ unbound (about:blank preload race). Privileged IPC also requires
 `event.senderFrame.url` to match the resolved UI origin (packaged `file:` UI
 directory, or loopback `http(s)` such as Vite `127.0.0.1:5173`). `will-navigate`
 cancels any other document navigation; `setWindowOpenHandler` denies new
-windows. Hash-router changes stay in-page and are not blocked. `GNH_UI_URL`
+windows. `gnh:open-external-url` is the exception for a chat link: the same
+window and origin checks apply, then `shell.openExternal` opens an `http` or
+`https` URL in the system browser. The address never loads inside the window.
+Hash-router changes stay in-page and are not blocked. `GNH_UI_URL`
 must be a local file or loopback URL — a remote override is refused before
 the window is created. The sidecar IPC path itself requires
 first-line auth within 5s, at most 8 concurrent Unix-socket clients, and
@@ -253,6 +256,7 @@ desktop-electron/
   desktop-identity.mjs  # packaged vs Alice/Bob decision table
   sidecar-command.mjs   # renderer command allowlist for gnh:sidecar-command
   ui-navigation.mjs     # UI origin allowlist + will-navigate / window-open deny
+  open-external-url.mjs # http(s) check for gnh:open-external-url
   main.mjs              # window + sidecar child lifecycle; owns gnh:get-desktop-info IPC
   preload-bridge.cjs    # pure normalize/resolve helpers for node:test (mirror of preload.cjs)
   preload.cjs           # self-contained sandboxed preload → exposeInMainWorld("gnhDesktop", ...)

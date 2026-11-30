@@ -44,6 +44,7 @@ import {
 } from "./src/gnhSecurityNative";
 import { handleNotificationsWebViewMessage } from "./src/handleNotificationsWebViewMessage";
 import { handleNtfyWakeWebViewMessage } from "./src/handleNtfyWakeWebViewMessage";
+import { handleOpenExternalUrlMessage } from "./src/handleOpenExternalUrlMessage";
 import { handlePokeWebViewMessage } from "./src/handlePokeWebViewMessage";
 import { handlePrivacyWebViewMessage } from "./src/handlePrivacyWebViewMessage";
 import {
@@ -477,6 +478,9 @@ export default function App() {
       const bgSync = parseBackgroundSyncMessage(raw);
       if (bgSync) {
         resolveNativeBackgroundSync(bgSync.requestId, bgSync.outcome);
+        return;
+      }
+      if (handleOpenExternalUrlMessage(raw)) {
         return;
       }
       if (

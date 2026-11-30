@@ -11,8 +11,9 @@ UI never calls clipboard APIs for those values. Call `copySensitive` /
 
 - Display is non-selectable. Copy is an explicit button that writes the **raw**
   value only (no labels).
-- Seed words **and their index numbers** are non-selectable and have **no**
-  Copy (`SeedRevealModal`, `SeedBackupPanel`).
+- Seed words **and their index numbers** are non-selectable. `SeedRevealModal`
+  has **no** seed Copy. `SeedBackupPanel` shows an explicit Copy only after
+  Reveal (space-separated phrase via `copySensitive`).
 - Chat fenced code (`MarkdownFencedCode`) stays on normal `useCopy`.
 - Never read the clipboard on mount, focus, in the background, or on a timer.
 - Never store a copy or hash of a written value for later compare-and-clear.

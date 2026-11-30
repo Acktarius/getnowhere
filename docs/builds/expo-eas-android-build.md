@@ -343,6 +343,8 @@ buildVersionAndroid=1
 npm run mobile:android:release
 ```
 
+That is Case 1 in `docs/builds/fdroid-android-natives.md`. The from-source compile runs on the `*-f-droid` tag, not on this command.
+
 What it does:
 
 1. `mobile:sync-ui` — build Vite `dist/` and stage into `native-wrapper/assets/ui/`.
@@ -417,11 +419,13 @@ Workflow file: `.github/workflows/build-signed-apk.yml`
 
 What it does:
 1. Checks out the repo and installs Node.js 24.
-2. Sets up JDK 21 + Android SDK (platforms 35/36, build-tools 34/36).
+2. Sets up JDK 21 + Android SDK (platforms 34/35/36, build-tools 34/36, NDK 28.2.13676358).
 3. Runs `npx expo prebuild --platform android --clean` to generate the `android/` tree.
 4. Runs `scripts/fix-for-fdroid.py` to strip non-free Maven repos / Google deps.
-5. Runs `npm run mobile:android:release` → produces an **unsigned** release APK
-   under `native-wrapper/builds/`.
+5. Runs `npm run mobile:android:release` with `FDROID_FROM_SOURCE=1`, which
+   compiles Bare Kit and the worklet addons from pinned sources before Gradle.
+   Output is an **unsigned** release APK under `native-wrapper/builds/`.
+   See `docs/builds/fdroid-android-natives.md`.
 6. Reads `version` / `buildVersionAndroid` from the repo-root `version` file
    (artifact names never use the git tag, e.g. not `…-f-droid…`).
 7. Decodes the release keystore from GitHub Secrets
@@ -444,9 +448,10 @@ signing job must not gain write scope, and the release job must not gain signing
 steps. Consequence of the split — the signed APK transits the Actions artifact
 store, so anyone with repo read access can fetch it before the release publishes.
 
-The unsigned build step is identical to local `npm run mobile:android:release`.
-Signing is injected **only** in CI from secrets; the repo never contains a
-release keystore.
+Local `npm run mobile:android:release` does not set `FDROID_FROM_SOURCE`, so it
+still links npm prebuilds. The tag workflow sets the variable and compiles
+Bare natives in that same command. Signing is injected **only** in CI from
+secrets; the repo never contains a release keystore.
 
 The APK carries **no ntfy read credential** (`SEC-2026-031`). Wake topics rely on
 the unguessable `gnh-<pokeId>` name plus `ntfy access everyone 'gnh-*' read-only`

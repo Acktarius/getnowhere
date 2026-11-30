@@ -1,7 +1,7 @@
 {
   "name": "getnowhere",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.6.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -25,6 +25,9 @@
     "mobile:check:kotlin": "cd native-wrapper/android && ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --console=plain",
     "mobile:check:swift": "swiftc -parse native-wrapper/ios-native/*/*.swift",
     "mobile:check:native": "npm run mobile:check:swift && npm run mobile:check:kotlin",
+    "mobile:fdroid:strip-prebuilts": "node native-wrapper/scripts/fdroid-strip-bare-prebuilts.mjs",
+    "mobile:fdroid:build-natives": "node native-wrapper/scripts/fdroid-strip-bare-prebuilts.mjs && node native-wrapper/scripts/build-bare-kit-android.mjs && node native-wrapper/scripts/build-bare-addons-android.mjs",
+    "pre:fdroid": "node native-wrapper/scripts/fdroid-pre-tag.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "format": "biome format .",

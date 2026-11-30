@@ -286,4 +286,6 @@ export type AppSettings = {
   network: "mainnet" | "testnet" | "devnet";
   appAccessBiometricEnabled: boolean;
   dataUnlockBiometricEnabled: boolean;
+  /** Chat bubble http(s) addresses open in the system browser. Default off. */
+  linksEnabled: boolean;
 };

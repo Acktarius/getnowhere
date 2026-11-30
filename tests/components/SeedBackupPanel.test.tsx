@@ -1,15 +1,40 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SeedBackupPanel } from "@/components/SeedBackupPanel";
+import { copySensitive } from "@/lib/clipboard/sensitiveClipboard";
+
+vi.mock("@/lib/clipboard/sensitiveClipboard", () => ({
+  copySensitive: vi.fn().mockResolvedValue(undefined),
+}));
 
 const SEED_PHRASE = "abandon ability able about above absent";
 
 describe("SeedBackupPanel", () => {
+  beforeEach(() => {
+    vi.mocked(copySensitive).mockClear();
+  });
+
   afterEach(() => {
     cleanup();
   });
 
-  it("reveals seed words that are non-selectable and have no Copy", () => {
+  it("keeps Copy hidden until the seed is revealed", () => {
+    render(
+      <SeedBackupPanel seedPhrase={SEED_PHRASE} onConfirm={() => undefined} />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /^copy$/i }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /reveal seed phrase/i }),
+    );
+
+    expect(screen.getByRole("button", { name: /^copy$/i })).toBeInTheDocument();
+  });
+
+  it("reveals non-selectable seed words and copies the space-separated phrase", () => {
     const { container } = render(
       <SeedBackupPanel seedPhrase={SEED_PHRASE} onConfirm={() => undefined} />,
     );
@@ -32,9 +57,10 @@ describe("SeedBackupPanel", () => {
     const seedGrid = container.querySelector(".wrap");
     expect(seedGrid).toBeTruthy();
     expect(seedGrid!.querySelectorAll("button")).toHaveLength(0);
-    expect(
-      screen.queryByRole("button", { name: /^copy$/i }),
-    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^copy$/i }));
+    expect(copySensitive).toHaveBeenCalledTimes(1);
+    expect(copySensitive).toHaveBeenCalledWith(SEED_PHRASE);
   });
 
   it("enables Confirm backup on the checkbox only, regardless of reveal", () => {

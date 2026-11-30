@@ -12,7 +12,7 @@ import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { app, BrowserWindow, ipcMain, Menu, safeStorage, session } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, safeStorage, session, shell } from "electron";
 import { resolveDesktopIdentity } from "./desktop-identity.mjs";
 import {
   ensureSidecarIpcRuntimeDir,
@@ -21,6 +21,7 @@ import {
   sharedIpcLockBasename,
 } from "./desktop-ipc-path.mjs";
 import { getUfwAdvisory } from "./firewall-status.mjs";
+import { parseOpenableHttpUrl } from "./open-external-url.mjs";
 import { createRoomSessionHost } from "./room-session-store.mjs";
 import {
   authorizeSidecarCommandSender,
@@ -292,16 +293,32 @@ function getRoomSessionHost() {
   return roomSessionHost;
 }
 
-function assertRoomSessionSender(event) {
+function assertUiSender(event, message) {
   if (
     allowedWebContentsId == null ||
     event.sender.id !== allowedWebContentsId
   ) {
-    throw new Error("unauthorized room session request");
+    throw new Error(message);
   }
   if (!isAllowedUiUrl(event.senderFrame?.url, allowedUi)) {
-    throw new Error("unauthorized room session request");
+    throw new Error(message);
   }
+}
+
+function assertRoomSessionSender(event) {
+  assertUiSender(event, "unauthorized room session request");
+}
+
+const OPEN_EXTERNAL_URL = "gnh:open-external-url";
+
+function installOpenExternalHandler() {
+  ipcMain.removeHandler(OPEN_EXTERNAL_URL);
+  ipcMain.handle(OPEN_EXTERNAL_URL, async (event, raw) => {
+    assertUiSender(event, "unauthorized open url");
+    const url = parseOpenableHttpUrl(raw);
+    if (!url) throw new Error("invalid url");
+    await shell.openExternal(url);
+  });
 }
 
 function installRoomSessionHandlers() {
@@ -788,6 +805,7 @@ if (isPrimaryInstance) {
       }));
       log(`UFW advisory: ${ufwAdvisory.state} (${ufwAdvisory.reason})`);
       installRoomSessionHandlers();
+      installOpenExternalHandler();
       await ensureLocalSwarm();
       createWindow();
     } catch (e) {

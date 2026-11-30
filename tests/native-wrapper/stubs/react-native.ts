@@ -2,3 +2,7 @@
 export const Platform = {
   OS: "android" as string,
 };
+
+export const Linking = {
+  openURL: async (_url: string): Promise<void> => undefined,
+};

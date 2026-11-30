@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Unsigned release APK — sync assets, apply `version` file, gradle assembleRelease. @see docs/builds/expo-eas-android-build.md */
+/** Unsigned release APK. `FDROID_FROM_SOURCE=1` compiles Bare natives first. @see docs/builds/fdroid-android-natives.md */
 import { execSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -26,6 +26,11 @@ execSync("node scripts/prepare-android-assets.mjs", { cwd: root, stdio: "inherit
 
 console.log("Applying version + unsigned release Gradle hooks…");
 execSync("node scripts/apply-android-version.mjs", { cwd: root, stdio: "inherit" });
+
+if (process.env.FDROID_FROM_SOURCE === "1") {
+  console.log("FDROID_FROM_SOURCE=1: compile Bare Kit and addons from source");
+  execSync("npm run mobile:fdroid:build-natives", { cwd: repoRoot, stdio: "inherit" });
+}
 
 if (!existsSync(gradlew)) {
   console.error(`Missing gradlew at ${gradlew}`);
