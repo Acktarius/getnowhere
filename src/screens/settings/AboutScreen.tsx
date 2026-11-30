@@ -1,5 +1,6 @@
 import { BrandMark, Wordmark } from "@/components/Brand";
 import { BackLink, TopBar } from "@/components/TopBar";
+import { PRIVACY_POLICY_URL } from "@/constants/publicDocs";
 import { version } from "../../../package.json";
 
 export function AboutScreen() {
@@ -74,6 +75,26 @@ export function AboutScreen() {
               On-chain bootstrap and off-chain chat stay clearly separated.
             </li>
           </ul>
+        </div>
+
+        <div className="card fade-in-up">
+          <div className="card__title">Legal</div>
+          <a
+            href={PRIVACY_POLICY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              fontSize: 14,
+              fontWeight: 600,
+              color: "var(--accent)",
+              textDecoration: "none",
+            }}
+          >
+            Privacy Policy
+          </a>
+          <p className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>
+            Opens in your browser. Operated by Nodes and Bits Inc.
+          </p>
         </div>
 
         <p className="center faint" style={{ fontSize: 11.5 }}>

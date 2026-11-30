@@ -12,6 +12,7 @@ import {
   AppState,
   Dimensions,
   Keyboard,
+  Linking,
   Platform,
   StyleSheet,
   View,
@@ -90,6 +91,7 @@ import {
 import {
   getWebViewOriginWhitelist,
   isAllowedWebViewNavigationUrl,
+  isPublicDocsHttpsUrl,
 } from "./src/webviewNavigation";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -617,6 +619,12 @@ export default function App() {
   // @see docs/architecture/mobile-p2p-runtime.md
   const allowNav = useCallback(
     (url: string) => {
+      if (isPublicDocsHttpsUrl(url)) {
+        void Linking.openURL(url).catch((err) => {
+          console.warn("[gnh-webview] open public docs failed", err);
+        });
+        return false;
+      }
       const ok = isAllowedWebViewNavigationUrl(url, extraPrefixes);
       if (!ok) {
         console.warn("[gnh-webview] nav denied", url);

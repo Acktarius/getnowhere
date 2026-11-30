@@ -10,6 +10,7 @@ import { describe, it } from "node:test";
 import {
   isAllowedUiUrl,
   isLoopbackHostname,
+  isPublicDocsHttpsUrl,
   uiPolicyFromTarget,
 } from "../ui-navigation.mjs";
 
@@ -107,5 +108,28 @@ describe("isLoopbackHostname", () => {
     assert.equal(isLoopbackHostname("[::1]"), true);
     assert.equal(isLoopbackHostname("localhost"), false);
     assert.equal(isLoopbackHostname("0.0.0.0"), false);
+  });
+});
+
+describe("isPublicDocsHttpsUrl", () => {
+  it("allows only our GitHub Pages docs host and path", () => {
+    assert.equal(
+      isPublicDocsHttpsUrl(
+        "https://acktarius.github.io/getnowhere/privacy-policy/",
+      ),
+      true,
+    );
+    assert.equal(
+      isPublicDocsHttpsUrl("https://acktarius.github.io/getnowhere/"),
+      true,
+    );
+    assert.equal(
+      isPublicDocsHttpsUrl("http://acktarius.github.io/getnowhere/"),
+      false,
+    );
+    assert.equal(
+      isPublicDocsHttpsUrl("https://evil.example/getnowhere/"),
+      false,
+    );
   });
 });

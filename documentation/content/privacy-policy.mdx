@@ -1,0 +1,125 @@
+---
+title: Privacy Policy
+description: How Get NowHere handles data — for App Store and users.
+---
+
+**Effective date:** November 29, 2026  
+**Last updated:** November 29, 2026
+
+This Privacy Policy describes how **Nodes and Bits Inc.** (“we”, “us”) handles
+information when you use the **Get NowHere** app.
+
+## Who we are
+
+Get NowHere is operated by **Nodes and Bits Inc.**
+
+Contact: [support@getnowhere.im](mailto:support@getnowhere.im)
+
+## Data we collect
+
+Get NowHere is designed so that **chat message content is not collected by us**.
+There is no central chat server that stores your room text.
+
+Depending on how you use the app, the following may be involved:
+
+| Data | Where it lives | Do we collect it? |
+| --- | --- | --- |
+| Wallet keys and addresses | On your device (encrypted app-private storage) | No — we do not receive your seed or private keys |
+| Contacts (wallet addresses / payment IDs you add) | On your device | No — not uploaded to us |
+| Chat message content | On your device; sealed end-to-end between peers | No — we cannot read it |
+| Invitation and relationship metadata (encrypted smart messages) | Conceal Network (public chain); ciphertext only without view keys | We do not operate a private invite inbox. On-chain observers see encrypted payloads and chain metadata, not plaintext |
+| Push device token (iOS, when you enable wake notifications) | Our poke gateway maps an opaque poke handle → APNs token | Yes — token and handle only; not your chat text, address, or room title |
+| Opaque poke / wake tag (per room) | Shared in the invite handshake; used with APNs or our ntfy host | Wake routing only — not message content |
+| Diagnostics / analytics SDKs | — | **None** in the shipped app (no third-party analytics or crash SDK integrated) |
+
+We do **not** use your device address book, phone number, or email as identity.
+Camera access is for scanning QR codes. Photo library access is for reading a
+QR image or sharing a photo in chat. Face ID / Touch ID unlocks the app or
+wallet on device. Microphone permission may appear for possible future voice
+features; voice chat is not a current product feature (confirm before claiming otherwise).
+We do **not** request location permission.
+
+## How messages are protected
+
+- **Layer 1 / Layer 1′ (Conceal):** invitations and fallback chat ride Conceal
+  smart messages. Bodies use Conceal message encryption (**ChaCha12**). Without
+  the relevant view keys, outsiders do not read the body.
+- **Layer 2 (live chat):** peer-to-peer over Holepunch. Application-layer seal
+  is **ChaCha20-Poly1305**, plus the transport seal. There is no chat host that
+  holds plaintext.
+- **Peer IP addresses:** a live Layer 2 session does not display IPs in the UI.
+  Either peer could, with dedicated software, learn the other’s IP while
+  connected. Peers who open a room have already chosen to talk to each other.
+
+## Servers and relays
+
+| Service | What it sees | Retention |
+| --- | --- | --- |
+| **Poke gateway** (wake routing) | Opaque poke handle, APNs device token, platform, environment, last update time. No chat text, Conceal address, or room title. | Handles expire after **30 days** without re-registration (configurable server-side). Deleted when you delete wallet / reset app data (best-effort revoke), or when expired. |
+| **ntfy** (`ntfy.getnowhere.im`, Android wake) | Wake events on a room tag and timing. Not chat text, address, or room title. | Exact retention on our host is not verified in-repo; treated as short-lived wake signals |
+| **Conceal Network** | Encrypted smart-message payloads and public chain metadata | Permanent on the public chain (as with any blockchain data) |
+| **Holepunch / Hyperswarm** | Peer transport; no Get NowHere chat server | Ephemeral to the connection; we do not store L2 chat on our servers |
+| **Apple Push Notification service** | Device token and push delivery metadata; push body is a generic wake, not message content | Per Apple’s practices |
+
+## Third parties
+
+| Party | Role |
+| --- | --- |
+| **Apple** | App distribution; APNs when iOS push wake is enabled |
+| **Expo / EAS** | Build and distribution tooling for the mobile shell (not an analytics collector in-app) |
+| **Conceal Network** | Public blockchain used for wallet and encrypted smart messages |
+| **Holepunch / peer network** | Direct peer connectivity for Layer 2 |
+
+We do **not** integrate Google Firebase Cloud Messaging, Google Analytics,
+Sentry, or similar third-party analytics/crash SDKs in the app.
+
+## Retention and deletion
+
+- **On device:** use **Delete wallet** or **Reset app data** in Settings. That
+  removes wallet-tied local data (and reset also clears app preferences),
+  clears in-memory session state, best-effort revokes your poke handle, and
+  reloads the app. Uninstalling removes what the OS allows the app to delete;
+  it is not a forensic wipe of backups that already left the device.
+- **Poke gateway:** handle rows expire after 30 days without refresh, or sooner
+  if revoke succeeds on delete/reset.
+- **On-chain smart messages:** cannot be erased from the public chain once
+  confirmed. Ciphertext remains; plaintext stays protected by keys you control.
+- **Local chat history:** optional local retention is controlled in Settings on
+  your device only.
+
+There is no separate cloud “account” with Nodes and Bits Inc. beyond optional
+push-wake registration.
+
+## Children
+
+Get NowHere is **not directed to children under 13**. We do not knowingly
+collect personal information from children under 13. If you believe a child
+has provided us information, contact [support@getnowhere.im](mailto:support@getnowhere.im).
+
+## Your rights and choices
+
+- **Access / export:** wallet backup and data on your device are under your
+  control (see in-app backup). We do not hold a copy of your chat content.
+- **Deletion:** Delete wallet, Reset app data, or uninstall as described above.
+- **Push:** turn off notification / push-wake settings in the app and in system
+  settings; revoke happens on delete/reset when reachable.
+- **Contact:** [support@getnowhere.im](mailto:support@getnowhere.im)
+
+## International availability
+
+Get NowHere is **not distributed on the China mainland App Store storefront**.
+
+## Changes to this policy
+
+We may update this Privacy Policy. We will change the **Last updated** date on
+this page. Material changes may also be noted in app release notes or on
+[getnowhere.im](https://getnowhere.im) when available. Continued use after an
+update means you accept the revised policy.
+
+## Contact
+
+**Nodes and Bits Inc.**  
+Email: [support@getnowhere.im](mailto:support@getnowhere.im)
+
+Public documentation (including this policy):
+[https://acktarius.github.io/getnowhere/](https://acktarius.github.io/getnowhere/)
