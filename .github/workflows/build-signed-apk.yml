@@ -11,7 +11,7 @@ jobs:
   # with a write-capable token. @see docs/builds/expo-eas-android-build.md
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 180
     permissions:
       contents: read
     outputs:
@@ -33,13 +33,17 @@ jobs:
       - name: Install Android SDK packages
         run: |
           sdkmanager --install \
+            "platforms;android-34" \
             "platforms;android-35" \
             "platforms;android-36" \
             "build-tools;34.0.0" \
-            "build-tools;36.0.0"
+            "build-tools;36.0.0" \
+            "ndk;28.2.13676358"
           yes | sdkmanager --licenses
           echo "APKSIGNER=$ANDROID_HOME/build-tools/34.0.0/apksigner" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
       - name: Set up Node.js 24
         uses: actions/setup-node@v5
@@ -66,6 +70,7 @@ jobs:
       - name: Build unsigned release APK
         env:
           VITE_POKE_GATEWAY_URL: ${{ secrets.VITE_POKE_GATEWAY_URL }}
+          FDROID_FROM_SOURCE: "1"
         run: npm run mobile:android:release
 
       - name: Resolve version from version file

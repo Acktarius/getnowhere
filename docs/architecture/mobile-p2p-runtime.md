@@ -100,7 +100,7 @@ bare/entry.mjs + deps
   → bare-pack --linked (--host android-arm64, android-arm)
   → assets/bare/app.bundle.mjs (+ extracted app.bundle)
   → prepare-android-assets.mjs copies into android/app/src/main/assets/bare/
-  → bare-link copies sodium-native / udx-native .so → android/app/src/main/addons/
+  → bare-link stages addon .so files → android/app/src/main/addons/
   → GnhMobileBridge loads bytes via expo-asset; Worklet.start("/app.bundle", …)
 ```
 
@@ -129,8 +129,9 @@ These are required for a stable Android worklet — not optional Nitro/CMake ste
 | Single worklet start (`bridgeStartingRef` in `App.tsx`) | `onLoadEnd` + `onError` both fire `onWebViewReady`; guard before `ensureStarted()`. |
 | `BARE_INLINE_SMOKE` removed | Packed `.bundle` path is the only production start path. |
 
-Native addons (`libsodium-native`, `libudx-native`, …) are **prebuilt** by
-`bare-link` into `jniLibs` — not compiled via app CMake (unlike Nitro modules).
+`bare-link` only stages addon `.so` files into `jniLibs`. Local and EAS builds
+stage the npm prebuilds. The `*-f-droid` tag compiles Bare Kit and those addons
+from source (`docs/builds/fdroid-android-natives.md`).
 
 ### Device verification (logcat)
 

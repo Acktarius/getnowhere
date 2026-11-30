@@ -27,6 +27,7 @@ No L3. UI never joins Hyperswarm.
 8b. `security/clipboard.md` — sensitive identifier copy/clear (no later read)
 9. `security/p2pchatprotocol.md`
 10. `builds/expo-eas-android-build.md` — Android APK (primary mobile runbook)
+10e. `builds/fdroid-android-natives.md` — from-source Bare Kit and addons for `*-f-droid`
 10b. `builds/expo-eas-ios-build.md`
 10b2. `builds/expo-sdk-58-upgrade-plan.md` — draft plan: Expo SDK 55 → 58 (Xcode 27 / iOS 27 SDK)
 10c. `builds/github-pages-and-desktop.md` — public Fumadocs Pages + Linux Electron with embedded UI
