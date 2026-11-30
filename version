@@ -1,4 +1,4 @@
 # Mobile release versioning (npm run mobile:android:release)
-version=0.6.0
-buildversionIos=24
-buildVersionAndroid=42
+version=0.6.1
+buildversionIos=25
+buildVersionAndroid=43
