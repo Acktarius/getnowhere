@@ -205,15 +205,6 @@ export function SecuritySettingsScreen() {
             </div>
           )}
         </div>
-
-        <div className="card card--flush">
-          <PrivacySettingItem
-            title="Enable link"
-            description="Tap http and https addresses in a chat bubble to open them in your browser."
-            on={s.linksEnabled}
-            onToggle={s.setLinksEnabled}
-          />
-        </div>
       </div>
 
       <Sheet
