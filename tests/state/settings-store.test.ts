@@ -27,4 +27,13 @@ describe("settingsStore biometric migration", () => {
       JSON.parse(getStorage().getItem("gnh.settings") ?? "{}").showTips,
     ).toBe(false);
   });
+
+  it("keeps chat links off until the user enables them", async () => {
+    const { useSettingsStore } = await import("@/state/settingsStore");
+    expect(useSettingsStore.getState().linksEnabled).toBe(false);
+    useSettingsStore.getState().setLinksEnabled(true);
+    expect(
+      JSON.parse(getStorage().getItem("gnh.settings") ?? "{}").linksEnabled,
+    ).toBe(true);
+  });
 });

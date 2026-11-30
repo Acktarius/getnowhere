@@ -1,4 +1,5 @@
 import { createElement, Fragment, type ReactNode } from "react";
+import { linkifyChatText } from "@/components/ChatLink";
 import { MarkdownFencedCode } from "@/components/MarkdownFencedCode";
 
 const BULLET_PREFIX = "  * ";
@@ -102,25 +103,55 @@ function formatInlineHtml(segment: string): string {
   return tokenizeInline(segment).map(inlineTokenToHtml).join("");
 }
 
-function inlineTokenToReact(token: InlineToken, key: string): ReactNode {
+function inlineChildren(
+  value: string,
+  key: string,
+  linkify: boolean,
+): ReactNode[] {
+  return linkify ? linkifyChatText(value, key) : [value];
+}
+
+function inlineTokenToReact(
+  token: InlineToken,
+  key: string,
+  linkify: boolean,
+): ReactNode {
   const child = token.value;
   switch (token.kind) {
     case "text":
-      return child;
+      return linkify
+        ? createElement(Fragment, { key }, ...inlineChildren(child, key, true))
+        : child;
     case "code":
       return createElement("code", { key }, child);
     case "bold":
-      return createElement("strong", { key }, child);
+      return createElement(
+        "strong",
+        { key },
+        ...inlineChildren(child, key, linkify),
+      );
     case "strike":
-      return createElement("del", { key }, child);
+      return createElement(
+        "del",
+        { key },
+        ...inlineChildren(child, key, linkify),
+      );
     case "italic":
-      return createElement("em", { key }, child);
+      return createElement(
+        "em",
+        { key },
+        ...inlineChildren(child, key, linkify),
+      );
   }
 }
 
-function formatInlineReact(segment: string, keyPrefix: string): ReactNode[] {
+function formatInlineReact(
+  segment: string,
+  keyPrefix: string,
+  linkify: boolean,
+): ReactNode[] {
   return tokenizeInline(segment).map((t, i) =>
-    inlineTokenToReact(t, `${keyPrefix}-i${i}`),
+    inlineTokenToReact(t, `${keyPrefix}-i${i}`, linkify),
   );
 }
 
@@ -209,7 +240,11 @@ export function markdownLiteToHtml(text: string): string {
     .join("");
 }
 
-function textMarkdownToReact(text: string, keySeed: number): ReactNode[] {
+function textMarkdownToReact(
+  text: string,
+  keySeed: number,
+  linkify: boolean,
+): ReactNode[] {
   const lines = parseBlockLines(text);
   const nodes: ReactNode[] = [];
   let bulletBuf: ReactNode[] = [];
@@ -233,13 +268,13 @@ function textMarkdownToReact(text: string, keySeed: number): ReactNode[] {
         createElement(
           "li",
           { key: `li-${key++}` },
-          ...formatInlineReact(line.segment, `b${key}`),
+          ...formatInlineReact(line.segment, `b${key}`, linkify),
         ),
       );
       continue;
     }
     flushBullets();
-    nodes.push(...formatInlineReact(line.segment, `t${key}`));
+    nodes.push(...formatInlineReact(line.segment, `t${key}`, linkify));
     if (line.hardBreak) {
       nodes.push(createElement("br", { key: `br-${key++}` }));
     }
@@ -249,7 +284,11 @@ function textMarkdownToReact(text: string, keySeed: number): ReactNode[] {
 }
 
 /** L2 live chat subset: bold, italic, strike, code, line breaks, bullets, fences. */
-export function renderMarkdownLite(text: string): ReactNode {
+export function renderMarkdownLite(
+  text: string,
+  options?: { linkify?: boolean },
+): ReactNode {
+  const linkify = options?.linkify === true;
   const segments = splitFencedCode(text);
   const nodes: ReactNode[] = [];
   let key = 0;
@@ -264,7 +303,7 @@ export function renderMarkdownLite(text: string): ReactNode {
       );
       continue;
     }
-    nodes.push(...textMarkdownToReact(seg.value, key));
+    nodes.push(...textMarkdownToReact(seg.value, key, linkify));
     key += 100;
   }
 

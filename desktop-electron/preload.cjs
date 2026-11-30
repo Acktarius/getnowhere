@@ -122,9 +122,14 @@ function roomSessionApi() {
   };
 }
 
+function openExternalUrl(url) {
+  return ipcRenderer.invoke("gnh:open-external-url", url);
+}
+
 /** @param {ReturnType<typeof normalizeGnhDesktopInfo>} info */
 function buildExposedBridge(info) {
   const sessions = roomSessionApi();
+  const external = { openExternalUrl };
   if (info.bridgeTransport === "ipc") {
     const ipcApi = createSidecarIpcApi();
     return {
@@ -134,6 +139,7 @@ function buildExposedBridge(info) {
       sendCommand: ipcApi.sendCommand,
       onBridgeEvent: ipcApi.onBridgeEvent,
       ...sessions,
+      ...external,
     };
   }
   return {
@@ -143,6 +149,7 @@ function buildExposedBridge(info) {
     ufwState: info.ufwState,
     ...(info.role ? { role: info.role } : {}),
     ...sessions,
+    ...external,
   };
 }
 

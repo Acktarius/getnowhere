@@ -209,8 +209,10 @@ OpenSpec `openspec/changes/archive/2026-08-06-mobile-bridge-hardening/`.
 The bundled Vite UI runs inside a mobile WebView loading only the packaged `ui/`
 tree (`file:///android_asset/ui/` on Android; `…/App.app/ui/` on iOS). Top-level
 navigation to `http(s)://`, `intent://`, or other asset paths is blocked via
-`onShouldStartLoadWithRequest` using `isAllowedWebViewNavigationUrl`. On iOS,
-`buildIosBundledUiPaths` / `normalizeIosFileUrl` canonicalize the WebView `source`,
+`onShouldStartLoadWithRequest` using `isAllowedWebViewNavigationUrl`. A chat
+link tap posts `{ channel: "gnh-open-url" }`. The shell opens that `http` or
+`https` URL with `Linking.openURL` and still refuses to load it in the WebView.
+On iOS, `buildIosBundledUiPaths` / `normalizeIosFileUrl` canonicalize the WebView `source`,
 allowlist prefix, and `allowingReadAccessToURL` to the same `/private/var`…`/ui`
 form (also `file://localhost/…` and percent-encoding). Navigation allowlist
 accepts expo’s prefix **or** any `*.app/ui/` file URL — still not the whole

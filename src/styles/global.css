@@ -1434,6 +1434,22 @@ button {
   -webkit-user-select: text;
 }
 
+.msg-link {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  word-break: break-all;
+}
+
 /* Actionable bubbles: keep long-press for the picker, not OS text select. */
 .msg-bubble--actions,
 .msg-bubble--actions .md-fence {

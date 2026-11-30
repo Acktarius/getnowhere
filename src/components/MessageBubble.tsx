@@ -10,7 +10,9 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { linkifyChatText } from "@/components/ChatLink";
 import { useCopy } from "@/hooks/useCopy";
+import { useSettingsStore } from "@/state/settingsStore";
 import type { ChatMessage } from "@/types/models";
 import { formatTime } from "@/utils/format";
 import { renderMarkdownLite } from "@/utils/markdownLite";
@@ -76,6 +78,7 @@ export function MessageBubble({
 }) {
   const out = message.direction === "out";
   const relay = message.channel === "relay";
+  const linksEnabled = useSettingsStore((s) => s.linksEnabled);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.text);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -115,6 +118,7 @@ export function MessageBubble({
 
   /** Phone: long-press. Desktop: click. */
   function onBubblePointerDown(e: React.PointerEvent) {
+    if (e.target instanceof Element && e.target.closest(".msg-link")) return;
     if (!canAct || editing) return;
     if (e.pointerType === "touch" || e.pointerType === "pen") {
       touchIntent.current = true;
@@ -128,7 +132,8 @@ export function MessageBubble({
     }
   }
 
-  function onBubbleClick() {
+  function onBubbleClick(e: React.MouseEvent) {
+    if (e.target instanceof Element && e.target.closest(".msg-link")) return;
     if (!canAct || editing) return;
     if (touchIntent.current) {
       // Touch uses long-press only; ignore the click that follows a tap/press.
@@ -271,8 +276,12 @@ export function MessageBubble({
                 {deleted
                   ? "Message deleted"
                   : relay
-                    ? message.text
-                    : renderMarkdownLite(message.text)}
+                    ? linksEnabled
+                      ? linkifyChatText(message.text, "relay")
+                      : message.text
+                    : renderMarkdownLite(message.text, {
+                        linkify: linksEnabled,
+                      })}
               </span>
             </div>
           )}
