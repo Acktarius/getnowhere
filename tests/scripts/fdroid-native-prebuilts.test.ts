@@ -15,8 +15,14 @@ import {
   BARE,
   BARE_KIT,
   isArm64Elf,
+  TOOL_PINS,
   withArm64Abi,
 } from "../../native-wrapper/scripts/fdroid-native-pins.mjs";
+import {
+  androidMakeDefines,
+  envWithNativeTools,
+  linkCmakeModules,
+} from "../../native-wrapper/scripts/fdroid-native-tools.mjs";
 import {
   fdroidWorkflowProblems,
   trackedPrebuiltProblems,
@@ -95,6 +101,72 @@ describe("fdroid pins", () => {
     expect(addonSoName("sodium-native", "5.1.0")).toBe(
       "libsodium-native.5.1.0.so",
     );
+    expect(TOOL_PINS.bareCompatNapi).toBe("1.4.2");
+  });
+
+  it("pins addon configure to NDK 28 and the shared libc++", () => {
+    const ndk = "/sdk/ndk/28.2.13676358";
+    const env = envWithNativeTools(
+      { ANDROID_NDK_LATEST_HOME: "/sdk/ndk/30.0.16248370", PATH: "/usr/bin" },
+      "/tools/bin",
+      ndk,
+    );
+    expect(env.ANDROID_NDK_LATEST_HOME).toBe(ndk);
+    expect(env.ANDROID_NDK_HOME).toBe(ndk);
+    expect(env.PATH.startsWith("/tools/bin")).toBe(true);
+    expect(androidMakeDefines(ndk)).toEqual([
+      `ANDROID_NDK:PATH=${ndk}`,
+      "ANDROID_STL:STRING=c++_shared",
+    ]);
+  });
+
+  it("links bare-compat-napi only when the addon cmake resolves it", () => {
+    const repo = tempRepo();
+    const tools = path.join(repo, "tools");
+    for (const name of [
+      "cmake-bare",
+      "cmake-fetch",
+      "cmake-napi",
+      "cmake-npm",
+      "bare-compat-napi",
+    ]) {
+      const include = path.join(tools, "node_modules", name, "include");
+      mkdirSync(include, { recursive: true });
+      writeFileSync(
+        path.join(
+          include,
+          name === "bare-compat-napi" ? "bare.h" : "marker.txt",
+        ),
+        "ok",
+      );
+    }
+
+    const sodium = path.join(repo, "sodium-native");
+    mkdirSync(sodium);
+    writeFileSync(
+      path.join(sodium, "CMakeLists.txt"),
+      "resolve_node_module(bare-compat-napi compat)\n",
+    );
+    linkCmakeModules(sodium, tools);
+    expect(
+      existsSync(
+        path.join(sodium, "node_modules/bare-compat-napi/include/bare.h"),
+      ),
+    ).toBe(true);
+
+    const bareUrl = path.join(repo, "bare-url");
+    mkdirSync(bareUrl);
+    writeFileSync(
+      path.join(bareUrl, "CMakeLists.txt"),
+      "find_package(cmake-bare REQUIRED PATHS node_modules/cmake-bare)\n",
+    );
+    linkCmakeModules(bareUrl, tools);
+    expect(existsSync(path.join(bareUrl, "node_modules/cmake-bare"))).toBe(
+      true,
+    );
+    expect(
+      existsSync(path.join(bareUrl, "node_modules/bare-compat-napi")),
+    ).toBe(false);
   });
 
   it("inserts an arm64 abi filter once", () => {

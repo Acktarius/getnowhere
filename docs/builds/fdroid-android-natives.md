@@ -51,6 +51,7 @@ ABI is **arm64-v8a** only (`android-arm64`). That matches
 | NDK | `28.2.13676358` (bare-kit `android/build.gradle`) |
 | CMake / Ninja / bare-make | `cmake-runtime` 4.1.1, `ninja-runtime` 1.13.1, `bare-make` 1.7.2 |
 | CMake modules | `cmake-bare` 1.7.6, `cmake-fetch` 1.4.9, `cmake-napi` 1.2.2, `cmake-npm` 1.1.0 (bare-kit v2.0.2 lockfile) |
+| `bare-compat-napi` | 1.4.2. Linked into `sodium-native` and `udx-native` before configure. `npm ci` does not install it. |
 | JDK | 21 |
 
 Worklet addons, from `holepunch-sidecar/package-lock.json`. Native library
@@ -82,7 +83,10 @@ native-wrapper/node_modules/react-native-bare-kit/android/libs/bare-kit/
 ```
 
 `libc++_shared.so` stays the copy React Native packages. The script does not
-install a second one. `libbare-kit.so` is linked with `c++_shared`.
+install a second one. `libbare-kit.so` is linked with `c++_shared`. Addon
+configure sets `ANDROID_STL` to `c++_shared` and `ANDROID_NDK_LATEST_HOME` to
+NDK `28.2.13676358`. `cmake-toolchains` reads that variable before
+`ANDROID_NDK_HOME`, and the runner image points it at a newer NDK.
 
 Pins live in `native-wrapper/scripts/fdroid-native-pins.mjs`.
 

@@ -8,6 +8,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { ADDONS, ANDROID_ABI, BARE_HOST, addonSoName, isArm64Elf } from "./fdroid-native-pins.mjs"
 import {
+  androidMakeDefines,
   ensureNativeTools,
   envWithNativeTools,
   linkCmakeModules,
@@ -73,9 +74,21 @@ function buildAddons() {
     linkCmakeModules(packageDir, tools.dir)
     const buildDir = join(packageDir, "build-fdroid")
     rmSync(buildDir, { recursive: true, force: true })
+    const defines = androidMakeDefines(ndk).flatMap((entry) => ["--define", entry])
     run(
       bareMake,
-      ["generate", "--platform", "android", "--arch", "arm64", "--source", packageDir, "--build", buildDir],
+      [
+        "generate",
+        "--platform",
+        "android",
+        "--arch",
+        "arm64",
+        "--source",
+        packageDir,
+        "--build",
+        buildDir,
+        ...defines,
+      ],
       { cwd: packageDir, env },
     )
     run(bareMake, ["build", "--build", buildDir], { cwd: packageDir, env })

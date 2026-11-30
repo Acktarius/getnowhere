@@ -22,6 +22,9 @@ export function fdroidWorkflowProblems(workflow, releaseScript) {
   if (!workflow.includes("ndk;28.2.13676358")) {
     problems.push("build-signed-apk.yml must install NDK 28.2.13676358")
   }
+  if (!workflow.includes("ANDROID_NDK_LATEST_HOME=$ANDROID_HOME/ndk/28.2.13676358")) {
+    problems.push("build-signed-apk.yml must point ANDROID_NDK_LATEST_HOME at NDK 28.2.13676358")
+  }
   if (!workflow.includes("npm run mobile:android:release")) {
     problems.push("build-signed-apk.yml must build with npm run mobile:android:release")
   }

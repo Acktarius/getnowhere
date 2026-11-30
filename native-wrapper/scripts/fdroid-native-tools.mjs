@@ -74,7 +74,19 @@ export function envWithNativeTools(base, binDir, ndk) {
     ANDROID_NDK_HOME: ndk,
     ANDROID_NDK_ROOT: ndk,
     ANDROID_NDK: ndk,
+    // cmake-toolchains checks this before ANDROID_NDK_HOME.
+    ANDROID_NDK_LATEST_HOME: ndk,
   }
+}
+
+/**
+ * Cache entries for `bare-make generate --define`.
+ * Pins the NDK and links the libc++ already in the APK.
+ * @param {string} ndk
+ * @see docs/builds/fdroid-android-natives.md
+ */
+export function androidMakeDefines(ndk) {
+  return [`ANDROID_NDK:PATH=${ndk}`, "ANDROID_STL:STRING=c++_shared"]
 }
 
 /** Install pinned bare-make, CMake 4.1.1, and Ninja under native-wrapper/.fdroid-src/tools. */
@@ -105,6 +117,7 @@ export function ensureNativeTools(repoRoot) {
             "cmake-fetch": TOOL_PINS.cmakeFetch,
             "cmake-napi": TOOL_PINS.cmakeNapi,
             "cmake-npm": TOOL_PINS.cmakeNpm,
+            "bare-compat-napi": TOOL_PINS.bareCompatNapi,
           },
         },
         null,
@@ -135,6 +148,10 @@ export function ensureNativeTools(repoRoot) {
  */
 export function linkCmakeModules(packageDir, toolsDir) {
   const names = ["cmake-bare", "cmake-fetch", "cmake-napi", "cmake-npm"]
+  const cmakePath = join(packageDir, "CMakeLists.txt")
+  if (existsSync(cmakePath) && readFileSync(cmakePath, "utf8").includes("bare-compat-napi")) {
+    names.push("bare-compat-napi")
+  }
   const destRoot = join(packageDir, "node_modules")
   mkdirSync(destRoot, { recursive: true })
   for (const name of names) {

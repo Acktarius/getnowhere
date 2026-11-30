@@ -31,6 +31,8 @@ export const TOOL_PINS = {
   cmakeFetch: "1.4.9",
   cmakeNapi: "1.2.2",
   cmakeNpm: "1.1.0",
+  /** sodium-native and udx-native need this at configure time. npm ci skips it. */
+  bareCompatNapi: "1.4.2",
 }
 
 /**
