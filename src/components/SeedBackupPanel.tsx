@@ -1,5 +1,6 @@
 import { AlertTriangle, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
+import { CopyButton } from "@/components/CopyButton";
 import { NonSelectableText } from "@/components/NonSelectableText";
 
 type Props = {
@@ -78,6 +79,15 @@ export function SeedBackupPanel({ seedPhrase, onConfirm }: Props) {
                 <NonSelectableText>{w}</NonSelectableText>
               </div>
             ))}
+          </div>
+          <div
+            style={{
+              marginTop: 10,
+              display: "flex",
+              justifyContent: "flex-end",
+            }}
+          >
+            <CopyButton value={seedPhrase} />
           </div>
           <div className="field__hint" style={{ marginTop: 10 }}>
             Write these down offline. There is no recovery without them.
