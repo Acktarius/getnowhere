@@ -152,7 +152,7 @@ jobs:
           rm -f keys/release-keystore.jks
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: getnowhere-signed-apk-${{ steps.ver.outputs.file_version }}
           path: |
@@ -171,13 +171,13 @@ jobs:
 
     steps:
       - name: Download signed APK
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v7
         with:
           name: getnowhere-signed-apk-${{ needs.build.outputs.file_version }}
           path: dist
 
       - name: Create GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: Get NowHere ${{ needs.build.outputs.file_version }} (F-Droid)
           files: dist/*
