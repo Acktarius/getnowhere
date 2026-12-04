@@ -115,10 +115,36 @@ describe("fdroid pins", () => {
     );
     expect(env.ANDROID_NDK_LATEST_HOME).toBe(ndk);
     expect(env.ANDROID_NDK_HOME).toBe(ndk);
-    expect(env.PATH.startsWith("/tools/bin")).toBe(true);
+    expect(env.ANDROID_NDK_ROOT).toBe(ndk);
+    expect(env.ANDROID_NDK).toBe(ndk);
+    expect(env.PATH.startsWith(`/tools/bin${path.delimiter}`)).toBe(true);
     expect(androidMakeDefines(ndk)).toEqual([
       `ANDROID_NDK:PATH=${ndk}`,
       "ANDROID_STL:STRING=c++_shared",
+    ]);
+  });
+
+  it("puts cmake and ninja runtime bins ahead of the npm shim", () => {
+    const repo = tempRepo();
+    const binDir = path.join(repo, "node_modules", ".bin");
+    const cmake = path.join(
+      repo,
+      "node_modules/cmake-runtime-linux-x64/bin/cmake",
+    );
+    const ninja = path.join(
+      repo,
+      "node_modules/ninja-runtime/node_modules/ninja-runtime-linux-x64/bin/ninja",
+    );
+    mkdirSync(path.dirname(cmake), { recursive: true });
+    mkdirSync(path.dirname(ninja), { recursive: true });
+    writeFileSync(cmake, "");
+    writeFileSync(ninja, "");
+
+    const env = envWithNativeTools({ PATH: "/usr/bin" }, binDir, "/sdk/ndk");
+    expect(env.PATH.split(path.delimiter).slice(0, 3)).toEqual([
+      path.dirname(cmake),
+      path.dirname(ninja),
+      binDir,
     ]);
   });
 

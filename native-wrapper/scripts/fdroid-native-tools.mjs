@@ -62,15 +62,25 @@ export function requireNdk() {
   return candidate
 }
 
+function runtimeBinDir(binDir, packageName, parentName, executable) {
+  const hoisted = join(binDir, "..", packageName, "bin")
+  const nested = join(binDir, "..", parentName, "node_modules", packageName, "bin")
+  if (existsSync(join(hoisted, executable))) return hoisted
+  if (existsSync(join(nested, executable))) return nested
+  return null
+}
+
 /**
  * @param {NodeJS.ProcessEnv} base
  * @param {string} binDir
  * @param {string} ndk
  */
 export function envWithNativeTools(base, binDir, ndk) {
+  const cmakeBin = runtimeBinDir(binDir, "cmake-runtime-linux-x64", "cmake-runtime", "cmake")
+  const ninjaBin = runtimeBinDir(binDir, "ninja-runtime-linux-x64", "ninja-runtime", "ninja")
   return {
     ...base,
-    PATH: `${binDir}${delimiter}${base.PATH ?? ""}`,
+    PATH: [cmakeBin, ninjaBin, binDir, base.PATH ?? ""].filter(Boolean).join(delimiter),
     ANDROID_NDK_HOME: ndk,
     ANDROID_NDK_ROOT: ndk,
     ANDROID_NDK: ndk,
