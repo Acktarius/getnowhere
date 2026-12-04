@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -137,8 +138,8 @@ describe("fdroid pins", () => {
     );
     mkdirSync(path.dirname(cmake), { recursive: true });
     mkdirSync(path.dirname(ninja), { recursive: true });
-    writeFileSync(cmake, "");
-    writeFileSync(ninja, "");
+    writeFileSync(cmake, "", { mode: 0o644 });
+    writeFileSync(ninja, "", { mode: 0o644 });
 
     const env = envWithNativeTools({ PATH: "/usr/bin" }, binDir, "/sdk/ndk");
     expect(env.PATH.split(path.delimiter).slice(0, 3)).toEqual([
@@ -146,6 +147,8 @@ describe("fdroid pins", () => {
       path.dirname(ninja),
       binDir,
     ]);
+    expect(statSync(cmake).mode & 0o111).not.toBe(0);
+    expect(statSync(ninja).mode & 0o111).not.toBe(0);
   });
 
   it("links bare-compat-napi only when the addon cmake resolves it", () => {

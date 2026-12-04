@@ -3,7 +3,7 @@
  * @see docs/builds/fdroid-android-natives.md
  */
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { delimiter, join } from "node:path"
 import { NDK_VERSION, TOOL_PINS } from "./fdroid-native-pins.mjs"
 
@@ -65,8 +65,14 @@ export function requireNdk() {
 function runtimeBinDir(binDir, packageName, parentName, executable) {
   const hoisted = join(binDir, "..", packageName, "bin")
   const nested = join(binDir, "..", parentName, "node_modules", packageName, "bin")
-  if (existsSync(join(hoisted, executable))) return hoisted
-  if (existsSync(join(nested, executable))) return nested
+  for (const dir of [hoisted, nested]) {
+    const file = join(dir, executable)
+    if (existsSync(file)) {
+      // The npm runtime packages ship some binaries without the execute bit.
+      chmodSync(file, 0o755)
+      return dir
+    }
+  }
   return null
 }
 
