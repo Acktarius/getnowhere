@@ -383,6 +383,33 @@ adb install -r native-wrapper/builds/GetNowHere-v0.2.4-b1-java17-signed-test.apk
 Production / F-Droid: sign the unsigned APK with your release key via
 `apksigner` (same as conceal-wallet-cordova after `build-fdroid-reference.sh`).
 
+### R8 (release minify)
+
+Release builds run R8. `native-wrapper/app.json` sets
+`expo-build-properties` `android.enableMinifyInReleaseBuilds: true` and one
+`extraProguardRules` keep: `BlockchainRemoteSyncWorker` and its
+`(Context, WorkerParameters)` constructor. WorkManager stores that class name
+and loads it by reflection after an upgrade. Resource shrinking stays off.
+
+The same string has `-dontwarn` for six Play Services / Firebase messaging
+classes. `expo-notifications` references them for FCM push, which
+`scripts/fix-for-fdroid.py` strips. R8 (AGP 8) fails on missing classes. The
+Android shell never calls push tokens (`gnhPokeNative.ts` is iOS-only), so
+silencing them changes no behavior. Do not widen these to package wildcards.
+
+`npm run mobile:android:release:test` is the minified phone build. It runs
+`assembleRelease`, then signs with the debug keystore. The debug keystore does
+not undo R8. `npm run mobile:android` is a debug build and never runs R8.
+
+The release script does not run prebuild. After changing R8 settings in
+`app.json`, run `npx expo prebuild --platform android --clean` once. The
+release script fails if
+`android/app/build/outputs/mapping/release/mapping.txt` is missing or empty,
+so a stale `android/` tree cannot produce an unminified APK.
+
+Each APK's `mapping.txt` retraces that APK only. A local map does not retrace
+the CI APK, which compiles Bare natives from source.
+
 ### Native source checks (Ubuntu)
 
 Check `native-wrapper/android-native/` and `ios-native/` without building an APK or using a Mac:
@@ -438,10 +465,12 @@ What it does:
    unsigned build — names come from the `version` file, not the git tag).
 9. Uploads the signed APK + `.sha256` as Actions artifact
    `getnowhere-signed-apk-v{version}` (always, not just manual dispatch).
-10. A **separate `release` job** downloads that artifact and attaches it to the
+10. Uploads that build's R8 `mapping.txt` as a separate Actions artifact
+    `getnowhere-r8-mapping-v{version}`. It is not attached to the release.
+11. A **separate `release` job** downloads the APK artifact and attaches it to the
     GitHub Release (tag builds only).
 
-Steps 1–9 run in the `build` job under `permissions: contents: read`; only the
+Steps 1–10 run in the `build` job under `permissions: contents: read`; only the
 `release` job holds `contents: write`, and it never sees the keystore or its
 passwords (`SEC-2026-032`). Keep that boundary when editing the workflow: the
 signing job must not gain write scope, and the release job must not gain signing

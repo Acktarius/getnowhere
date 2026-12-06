@@ -66,7 +66,9 @@
         {
           "android": {
             "minSdkVersion": 29,
-            "buildArchs": ["arm64-v8a"]
+            "buildArchs": ["arm64-v8a"],
+            "enableMinifyInReleaseBuilds": true,
+            "extraProguardRules": "-keep class im.getnowhere.app.backgroundsync.BlockchainRemoteSyncWorker {\n    public <init>(android.content.Context, androidx.work.WorkerParameters);\n}\n-dontwarn com.google.android.gms.tasks.OnCompleteListener\n-dontwarn com.google.android.gms.tasks.Task\n-dontwarn com.google.firebase.messaging.FirebaseMessaging\n-dontwarn com.google.firebase.messaging.FirebaseMessagingService\n-dontwarn com.google.firebase.messaging.RemoteMessage$Notification\n-dontwarn com.google.firebase.messaging.RemoteMessage\n"
           }
         }
       ],

@@ -4,6 +4,7 @@ import { execSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertR8Mapping } from "./assert-r8-mapping.mjs";
 import { loadAppVersion } from "./load-app-version.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -45,6 +46,14 @@ execSync("./gradlew assembleRelease", {
   cwd: androidDir,
   stdio: "inherit",
 });
+
+let mappingPath = "";
+try {
+  mappingPath = assertR8Mapping(androidDir);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+}
 
 const candidates = [
   join(releaseDir, "app-release-unsigned.apk"),
@@ -93,3 +102,4 @@ console.log("");
 console.log("Unsigned release APK ready for signing:");
 console.log(`  ${outputApk}`);
 console.log(`  SHA256: ${sha256}`);
+console.log(`  R8 mapping: ${mappingPath}`);

@@ -167,6 +167,7 @@ Rules while following the schedule:
 11. **Android R8.** Release builds minify by default in SDK 58. Exercise all
     native modules (`Gnh*` Kotlin, Bare worklet) in a minified release APK and add
     keep rules if needed; opt-out is `android.enableMinifyInReleaseBuilds: false`.
+    Already opted in on SDK 55 (`app.json`); see `docs/builds/expo-eas-android-build.md`.
 12. **Android toolchain.** CI installs platforms 35/36 only
     (`.github/workflows/build-signed-apk.yml`). SDK 58 uses **compileSdk 37**:
     add `platforms;android-37` and matching build-tools. Expect Gradle 9.4.x,

@@ -160,6 +160,14 @@ jobs:
             ${{ env.SIGNED_APK_SHA }}
           if-no-files-found: error
 
+      # Kept out of the release job: retraces this APK's R8 stack traces only.
+      - name: Upload R8 mapping artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: getnowhere-r8-mapping-${{ steps.ver.outputs.file_version }}
+          path: native-wrapper/android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+
   # Only this job holds `contents: write`, and it never touches the keystore.
   release:
     needs: build
