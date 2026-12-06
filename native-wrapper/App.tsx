@@ -60,6 +60,10 @@ import {
 } from "./src/injectMobileBridge";
 import { installNotificationTapListener } from "./src/installNotificationTapListener";
 import {
+  isForegroundDelivered,
+  parseLifecycleHostMessage,
+} from "./src/lifecycleHostMessage";
+import {
   iosKeyboardInsetScript,
   iosKeyboardOverlapPx,
   isIosKeyboardDismissMessage,
@@ -114,16 +118,6 @@ function resolveBridgeToken(): string | null {
     return createBridgeToken();
   } catch (err) {
     console.error("[gnh-mobile] bridge token generation failed", err);
-    return null;
-  }
-}
-
-function parseLifecycleHostMessage(raw: string): { type?: string } | null {
-  try {
-    const msg = JSON.parse(raw) as { channel?: string; type?: string };
-    if (msg.channel !== "gnh-lifecycle") return null;
-    return msg;
-  } catch {
     return null;
   }
 }
@@ -540,8 +534,10 @@ export default function App() {
       }
       if (lifecycleMsg?.type === "lifecycle-delivered") {
         console.warn("[gnh-lifecycle] WebView delivered", lifecycleMsg);
-        pendingForegroundRef.current = null;
-        clearForegroundFlushTimeouts();
+        if (isForegroundDelivered(lifecycleMsg)) {
+          pendingForegroundRef.current = null;
+          clearForegroundFlushTimeouts();
+        }
         return;
       }
       if (
