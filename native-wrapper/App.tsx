@@ -60,14 +60,14 @@ import {
 } from "./src/injectMobileBridge";
 import { installNotificationTapListener } from "./src/installNotificationTapListener";
 import {
-  isForegroundDelivered,
-  parseLifecycleHostMessage,
-} from "./src/lifecycleHostMessage";
-import {
   iosKeyboardInsetScript,
   iosKeyboardOverlapPx,
   isIosKeyboardDismissMessage,
 } from "./src/iosKeyboardInset";
+import {
+  isForegroundDelivered,
+  parseLifecycleHostMessage,
+} from "./src/lifecycleHostMessage";
 import {
   DEFAULT_AUTO_LOCK_TIMEOUT_SEC,
   isWalletPresentFromNative,
